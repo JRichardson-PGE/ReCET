@@ -14,7 +14,8 @@ Releases before 0.1.31 are not recorded here.
   reads the rates through `get_emission_rate_series(..., column)` and `has_hourly_nox_pm10()`; supplied ACC files may carry the columns (the check lists
   them as optional), and `recet-web warm-cache` warms them when present. Checked by new tests in tests/test_calcs.py: every electric emission column against
   the reference loops on a synthetic ACC with the rates (a profile with no Emissions-table row now has NOx and PM10), and the array and per-measure
-  emissions code giving the same columns with and without the rates.
+  emissions code giving the same columns with and without the rates. CI now installs the locked versions (`requirements/test.txt`, with hashes) instead
+  of the newest release of each dependency: a FastAPI release after 0.162.0 broke every web test through its new telemetry hook.
 
 - 0.1.105 (2026-11-27, Jake): `ProgramCost` has no `ClaimYearQuarter`. A program cost row's year, the year its costs are incurred and discounted
   from, is its `PrgYear` (`cost_tests.program_years`; C11.1, and C17 deliberate difference 12: CET reads the year of the row's `ClaimYearQuarter`,
