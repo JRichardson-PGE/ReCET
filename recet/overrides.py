@@ -332,6 +332,8 @@ ELECTRIC_ACC_OPTIONAL = {
     "transmission": "needed to price TOU (H-factor) profiles' T&D term",
     "distribution": "needed to price TOU (H-factor) profiles' T&D term",
     "emission_rate_tonnes_per_kwh": "needed for the electric CO2 columns",
+    "nox_lb_per_kwh": "pricing electric NOx / PM10 on the ACC's hourly rates (they come from CET's Emissions table instead)",
+    "pm10_lb_per_kwh": "pricing electric NOx / PM10 on the ACC's hourly rates (they come from CET's Emissions table instead)",
 }
 ELECTRIC_COMPONENTS = ("energy", "generation_capacity", "avoided_as_procurement", "losses", "methane_leakage", "ghg_cap_and_trade", "ghg_cap_and_invest",
                        "ghg_adder", "ghg_portfolio_rebalancing", "air_quality_adder", "transmission", "distribution")

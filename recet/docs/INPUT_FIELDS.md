@@ -292,6 +292,7 @@ One row per `(iou, climate_zone, cost_test, year, hour_of_year)`; dollar columns
 | `total_avoided_cost` | $/MWh | yes | The sum of the component columns below (checked to 1e-6). |
 | `transmission`, `distribution` | $/MWh | for water energy | The T&D part; `Gen` = total minus these (water energy is priced on `Gen`). |
 | `emission_rate_tonnes_per_kwh` | metric tons CO2 per kWh | for electric CO2 | The grid emission rate of that hour. |
+| `nox_lb_per_kwh`, `pm10_lb_per_kwh` | pounds per kWh | for electric NOx / PM10 on the hourly rates | The ACC Electric Model's NOx and PM10 rates at the meter for that hour (its Emissions-sheet formula for the utility's price zone and year; C14.1a). With both, electric NOx and PM10 are priced on them; without them, on CET's Emissions table. |
 | `energy`, `generation_capacity`, `avoided_as_procurement`, `losses`, `methane_leakage`, `ghg_cap_and_trade`, `ghg_portfolio_rebalancing` (2020, 2021, 2022 and 2024 ACCs) or `ghg_cap_and_invest` (2026 ACC), `ghg_adder`, `air_quality_adder` (2024 and 2026 ACCs) | $/MWh | for components mode | The avoided-cost components. The 2020, 2021 and 2022 ACCs have the 2024 ACC's set without `air_quality_adder`. |
 | `price_zone`, `datetime`, `month`, `day`, `hour` | - | no | Ignored. |
 
@@ -400,7 +401,7 @@ ReCET's names drop the `E3` prefix of the CET tables they copy; the CET name is 
 | File (`recet/data/...`) | Columns used | Role |
 |---|---|---|
 | `run_parameters.csv` (RunParameters; CET `E3Settings`) | `PA`, `Version`, `DiscountRateAnnual`, `DiscountRateQtr` (annual / 4), `DiscountRateAnnual_SCT`, `DiscountRateQtr_SCT`, `BaseYear` (2020, 2021, 2022, or 2024 for the 2024 and 2026 ACCs), `CO2Gas` (metric tons CO2 per therm: 0.00585 for the 2020 and 2021 ACCs, 0.00531 for the others) | The built-in **run parameters**: discount rates and the gas CO2 constant, by utility and CET `Version`, read by ACC version through the mapping in C3.3 (C2.4, C9, C14). `AvoidedCostVersion` is the publication date; `NOxGas` and the `Societal...` rate columns are not used. |
-| `cet_tables/emissions.parquet` (Emissions; CET `E3Emissions`) | `PA`, `Version`, `TS` (target sector), `EU` (end use), `CZ`, `NOx`, `PM10` | Electric NOx and PM10 factors per annual kWh; no matching row means 0 (C14.3). Its `CO2` column is not used (electric CO2 comes from the ACC's hourly emission rate). |
+| `cet_tables/emissions.parquet` (Emissions; CET `E3Emissions`) | `PA`, `Version`, `TS` (target sector), `EU` (end use), `CZ`, `NOx`, `PM10` | Electric NOx and PM10 factors per annual kWh, used only with an ACC file that has no hourly NOx / PM10 rates; no matching row means 0 (C14.3). Its `CO2` column is not used (electric CO2 comes from the ACC's hourly emission rate). |
 | `cet_tables/combustion_type.parquet` (CombustionType; CET `E3CombustionType`) | `LookupCode` (= `CombustionType`), `NOx` (per therm) | Gas NOx factor (C14.3). |
 | `cet_tables/rate_schedule_elec.parquet` (RateScheduleElec; CET `E3RateScheduleElec`) | `PA`, `Version`, `Year`, `Schedule`, `RateE` ($/kWh) | Retail electric rates by year (C9). |
 | `cet_tables/rate_schedule_elec_mapping.parquet` (RateScheduleElecMapping; CET `E3RateScheduleElecMapping`) | `PA`, `Version`, `TargetSector`, `Schedule` | Maps a target sector to its schedule. |

@@ -3,6 +3,19 @@
 ReCET's releases, newest first. Each entry says what changed, why, and how it was checked; the version is `recet/__init__.py`'s `__version__`.
 Releases before 0.1.31 are not recorded here.
 
+- 0.1.106 (2026-12-04, Jake): electric NOx and PM10 are priced on the ACC's own hourly rates. Every ACC Electric Model (2020-2026) computes hourly NOx and PM10
+  rates in pounds per MWh at the meter on its Emissions sheet (heat rate x 0.232008 / 12,500 lb per Btu above the 6,900 Btu/kWh cutoff, 0.072875 / 6,900 at or
+  below it, for NOx; 0.0896082 / 12,500 and 0.0564124 / 6,900 for PM10; x the hourly energy loss factor), but shows them only for the dashboard's selected
+  utility and year. The research repository's extraction now writes them for every utility's price zone and year as two new columns of the electric ACC
+  file, `nox_lb_per_kwh` and `pm10_lb_per_kwh` (checked against each model's own columns to 2e-16 lb/MWh). When the loaded ACC file has both, electric NOx and
+  PM10 are the measure's shifted 8,760 x those rates, summed per quarter and counted quarter by quarter like CO2 (`emissions._hourly_quarters`, C14.1a,
+  deliberate difference 13); an ACC file without them keeps CET's method (the Emissions table's flat annual rate x AnnualkWh / 4, 0 for a key it lacks).
+  CET's Emissions table covers only the legacy TOU and DEER profiles, so CET reports 0 NOx and PM10 for every other profile. `real_avoided_cost_v2`
+  reads the rates through `get_emission_rate_series(..., column)` and `has_hourly_nox_pm10()`; supplied ACC files may carry the columns (the check lists
+  them as optional), and `recet-web warm-cache` warms them when present. Checked by new tests in tests/test_calcs.py: every electric emission column against
+  the reference loops on a synthetic ACC with the rates (a profile with no Emissions-table row now has NOx and PM10), and the array and per-measure
+  emissions code giving the same columns with and without the rates.
+
 - 0.1.105 (2026-11-27, Jake): `ProgramCost` has no `ClaimYearQuarter`. A program cost row's year, the year its costs are incurred and discounted
   from, is its `PrgYear` (`cost_tests.program_years`; C11.1, and C17 deliberate difference 12: CET reads the year of the row's `ClaimYearQuarter`,
   which CEDARS requires to equal `PrgYear`, so filed rows price the same). A quarter is only ever a measure's. The column is out of the

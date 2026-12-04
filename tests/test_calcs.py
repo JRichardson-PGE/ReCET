@@ -44,7 +44,16 @@ def _emission_rate(year: int) -> np.ndarray:
     return 0.0002 * (1 + 0.5 * (HOD >= 17)) * (1 - 0.03 * (year - 2027))
 
 
-def make_acc(path):
+def _nox_rate(year: int) -> np.ndarray:                       # pounds per kWh, peaking in the evening and falling by year
+    return 0.00012 * (1 + 0.8 * ((HOD >= 17) & (HOD <= 21))) * (1 - 0.05 * (year - 2027))
+
+
+def _pm10_rate(year: int) -> np.ndarray:
+    return 0.00005 * (1 + 0.3 * (HOD < 7)) * (1 - 0.02 * (year - 2027))
+
+
+def make_acc(path, hourly_nox_pm10: bool = False):
+    """The synthetic ACC file; `hourly_nox_pm10` adds the hourly NOx / PM10 rate columns (0.1.106), so electric NOx / PM10 are priced on them."""
     frames = []
     for test, mult in GHG_MULT.items():
         for y in YEARS:
@@ -52,6 +61,8 @@ def make_acc(path):
             df = pd.DataFrame({"iou": "PG&E", "climate_zone": "CZ13", "cost_test": test, "year": y, "hour_of_year": I + 1, **c})
             df["total_avoided_cost"] = sum(c.values())
             df["emission_rate_tonnes_per_kwh"] = _emission_rate(y)
+            if hourly_nox_pm10:
+                df["nox_lb_per_kwh"], df["pm10_lb_per_kwh"] = _nox_rate(y), _pm10_rate(y)
             frames.append(df)
     pd.concat(frames, ignore_index=True).to_parquet(path, index=False)
 
@@ -163,7 +174,7 @@ def write_program(path):
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------------------- the reference run
-def reference_outputs(meb: float, mec: float) -> dict[str, dict]:
+def reference_outputs(meb: float, mec: float, hourly_nox_pm10: bool = False) -> dict[str, dict]:
     st, first_year = ref.settings("PGE", E3_VERSION), 2028
     program = pd.DataFrame(PROGRAM_ROWS)
     for c in ref.COST_FIELDS:
@@ -219,7 +230,10 @@ def reference_outputs(meb: float, mec: float) -> dict[str, dict]:
         e["prg"], e["ntg_kwh"], e["ntg_therm"] = raw["PrgID"], d["ntg_kwh"], d["ntg_therm"]
         nox, pm10 = ref.nox_pm10("PGE", E3_VERSION, raw["AC_Elec_Target_Sector"], raw["AC_Elec_Impact_Profile"], raw["AC_Climate_Zone"])
         nox_gas = 0.0092 if raw.get("CombustionType") else 0.0
-        e.update(ref.emissions(d, ref.hourly_co2_quarters(shape, REPRESENTS, {y: _emission_rate(y) for y in YEARS}), nox, pm10, st["co2_gas"], nox_gas, meb))
+        nox_q = ref.hourly_co2_quarters(shape, REPRESENTS, {y: _nox_rate(y) for y in YEARS}) if hourly_nox_pm10 else None
+        pm10_q = ref.hourly_co2_quarters(shape, REPRESENTS, {y: _pm10_rate(y) for y in YEARS}) if hourly_nox_pm10 else None
+        e.update(ref.emissions(d, ref.hourly_co2_quarters(shape, REPRESENTS, {y: _emission_rate(y) for y in YEARS}), nox, pm10, st["co2_gas"], nox_gas, meb,
+                               nox_q, pm10_q))
         e["AC_Net_kWh_1st_Baseline"], e["AC_Net_kWh_2nd_Baseline"] = d["AC_Net_kWh_1st_Baseline"], d["AC_Net_kWh_2nd_Baseline"]
         e["AC_Net_Therms_1st_Baseline"], e["AC_Net_kWh_Water_1st_Baseline"] = d["therms_1st"], d["AC_Net_kWh_Water_1st_Baseline"]
         rows.append(e)
@@ -229,10 +243,10 @@ def reference_outputs(meb: float, mec: float) -> dict[str, dict]:
     return per
 
 
-def _job(tmp_path, meb, mec):
+def _job(tmp_path, meb, mec, hourly_nox_pm10: bool = False):
     write_measures(tmp_path / "Measure.csv", MEASURES)
     write_program(tmp_path / "ProgramCost.csv")
-    make_acc(tmp_path / "acc.parquet")
+    make_acc(tmp_path / "acc.parquet", hourly_nox_pm10)
     make_gas_acc(tmp_path / "gas.csv")
     make_profiles(tmp_path / "profiles.csv")
     cfg = RunConfig(measures=str(tmp_path / "Measure.csv"), programcost=str(tmp_path / "ProgramCost.csv"), out_dir=str(tmp_path / "out"), run_name="ex", acc_version="2026",
@@ -275,6 +289,36 @@ def test_every_documented_output_matches_the_reference_formulas(tmp_path, meb, m
     assert summ["SCB_ratio"] == pytest.approx((tot("ElecBen_SB") + tot("GasBen_SB") + tot("WaterEnergyBen_SB") + tot("OtherBen")) / tot("SCBCost"), rel=1e-9)
     assert summ["TotalSystemBenefit"] == pytest.approx(tot("TotalSystemBenefit"), rel=1e-9)
     assert summ["PCT_ratio"] == pytest.approx(tot("PCTBen") / tot("PCTCost"), rel=1e-9)
+
+
+@pytest.mark.parametrize("meb", [0.0, 0.05])
+def test_electric_nox_and_pm10_are_priced_on_the_accs_hourly_rates_when_the_file_has_them(tmp_path, meb):
+    """C14.1 / C14.3 (0.1.106): an ACC file with nox_lb_per_kwh / pm10_lb_per_kwh prices electric NOx and PM10 quarter by quarter on its hourly rates
+    x the shifted profile, like CO2, and no longer reads the Emissions table: a profile with no Emissions-table row gets NOx and PM10 too."""
+    frame = _job(tmp_path, meb, meb, hourly_nox_pm10=True).frame.set_index("CEInputID")
+    expected = reference_outputs(meb, meb, hourly_nox_pm10=True)
+    emission_cols = [f"{s}{t}Elec{g}" for s in ("FirstYear", "Lifecycle") for t in ("Net", "Gross") for g in ("CO2", "NOx", "PM10")]
+    for cid, exp in expected.items():
+        for name in emission_cols:
+            assert frame.loc[cid, name] == pytest.approx(exp[name], rel=1e-9, abs=1e-12), f"{cid} {name}"
+    res = [cid for cid, raw in MEASURES.items() if raw["AC_Elec_Impact_Profile"] == EU_RES]
+    assert res and all(frame.loc[cid, "LifecycleGrossElecNOx"] != 0 and frame.loc[cid, "LifecycleGrossElecPM10"] != 0 for cid in res)
+    table = reference_outputs(meb, meb)                                  # the same job on CET's Emissions table differs
+    assert any(abs(table[cid]["LifecycleNetElecNOx"] - expected[cid]["LifecycleNetElecNOx"]) > 1e-6 for cid in expected)
+
+
+@pytest.mark.parametrize("hourly_nox_pm10", [False, True])
+def test_array_emissions_equal_the_per_measure_reference(tmp_path, monkeypatch, hourly_nox_pm10):
+    """pipeline/emissions.py keeps CalcEmissions twice (price_emissions on arrays, price_emissions_per_measure in loops): the same job through each
+    gives the same emissions columns, on CET's Emissions table and on the ACC's hourly NOx / PM10 rates."""
+    from recet.pipeline import emissions
+    (tmp_path / "a").mkdir(), (tmp_path / "b").mkdir()
+    cols = [f"{s}{t}{f}{g}" for s in ("FirstYear", "Lifecycle") for t in ("Net", "Gross") for f, gs in (("Elec", ("CO2", "NOx", "PM10")), ("Gas", ("CO2", "NOx"))) for g in gs]
+    arrays = _job(tmp_path / "a", 0.05, 0.05, hourly_nox_pm10).frame.set_index("CEInputID")[cols]
+    monkeypatch.setattr(emissions, "price_emissions", emissions.price_emissions_per_measure)
+    loops = _job(tmp_path / "b", 0.05, 0.05, hourly_nox_pm10).frame.set_index("CEInputID")[cols]
+    pd.testing.assert_frame_equal(arrays, loops, rtol=1e-12, atol=1e-12)
+    assert (arrays["LifecycleGrossElecNOx"] != 0).any()
 
 
 def test_every_ratio_is_its_numerator_column_over_its_cost_column(tmp_path):

@@ -5,8 +5,13 @@ stored procedure (CET_v25.1_documentation_extracted.txt:17484-19100).
 ELECTRIC CO2 SOURCE (2026-09-18, Jake): by default computed from the ACC's
   own hourly emission rate x the real impact profile, NOT from CET's table
   Validated against CET's `CO2` column at
-  ~0.03% aggregate (up to ~1% per quarter). NOx/PM10 have no ACC source and
-  still come from the Emissions table.
+  ~0.03% aggregate (up to ~1% per quarter).
+
+ELECTRIC NOx / PM10 SOURCE (0.1.106, Jake 2026-12-04): the same way, from the ACC's hourly NOx and PM10 rates (pounds per kWh at the meter,
+  `nox_lb_per_kwh` / `pm10_lb_per_kwh` in the extraction: the ACC Electric Model's Emissions-sheet rates, heat rate x a NOx or PM10 rate per
+  Btu x the energy loss factor, for the utility's price zone and every year) x the measure's shifted impact profile, summed per quarter, and
+  priced quarter by quarter like CO2. A deliberate departure from CET, which reads one flat annual rate per (PA, sector, end use, zone) from its
+  Emissions table (and so reports 0 for every key the table lacks). An ACC file extracted without those columns keeps CET's table method below.
 
 DATA (real CET tables, exported by Jake 2026-09-17/09-18; shipped in data/cet_tables/ without CET's E3 prefix):
   - `Emissions` (CET's E3Emissions): flat NOx and PM10 rates per (PA, TS, EU, CZ). NOx/PM10
@@ -70,20 +75,18 @@ def _combustion_nox() -> dict[str, float]:
 
 
 @lru_cache(maxsize=4096)
-def _hourly_co2_quarters(pa: str, target_sector: str, shape_key: str, climate_zone: str) -> list[tuple[int, float]] | None:
-    """[(Qidx, CO2)] for 2024Q1..2054Q4 built the same way as every other
-    electric value in this POC: the measure's real CEDARS impact profile
-    (aligned to the ACC's 2018 weekdays), times the ACC's own hourly grid
-    emission rate for that year, summed per quarter. None if the measure has
-    no real matched profile (flagged elsewhere, never a synthetic fallback).
-    A System measure uses its System zone's shape and emission rate (pipeline/system_zones.py), as its avoided costs do."""
+def _hourly_quarters(pa: str, target_sector: str, shape_key: str, climate_zone: str, column: str = real_avoided_cost_v2.CO2_RATE) -> list[tuple[int, float]] | None:
+    """[(Qidx, rate)] for every quarter of the ACC file, built the same way as every other electric value: the measure's real CEDARS impact
+    profile (aligned to the ACC's calendar weekdays), times one of the ACC's own hourly emission rates for that year (`column`: CO2 in tonnes per
+    kWh by default, or the NOx / PM10 rate in pounds per kWh), summed per quarter. None if the measure has no real matched profile (flagged
+    elsewhere, never a synthetic fallback). A System measure uses its System zone's shape and rates (pipeline/system_zones.py), as its avoided costs do."""
     climate_zone = system_zones.priced_zone(shape_key, pa, target_sector, climate_zone)
     resolved = real_impact_profiles.resolve_shape(shape_key, pa, target_sector, climate_zone)   # user-supplied profile wins over the library's
     shape = resolved[0] if resolved is not None else None
     if shape is None:
         return None
     represents = resolved[1]
-    rates = real_avoided_cost_v2.get_emission_rate_series(pa, climate_zone)
+    rates = real_avoided_cost_v2.get_emission_rate_series(pa, climate_zone, column)
     out: list[tuple[int, float]] = []
     shifted = real_impact_profiles.shift_for_year(shape, 0, represents)        # the shift does not depend on the priced year: once per route
     for year in sorted(rates):
@@ -148,11 +151,12 @@ def price_emissions_per_measure(measures: pd.DataFrame, acc_version: int = 2024,
     Elec/Gas x CO2/NOx, PM10, each First-year and Lifecycle).
 
     Electric CO2 comes from the ACC's own hourly emission rate x the
-    measure's real impact profile (see _hourly_co2_quarters), not from CET's
-    quarterly CO2 table.
-    NOx/PM10 still come from the Emissions table -- the ACC has no electric NOx/
-    PM10 rates, so this remains a CET-table dependency (see module docstring)."""
+    measure's real impact profile (see _hourly_quarters), not from CET's
+    quarterly CO2 table. Electric NOx and PM10 do too when the ACC file has
+    the hourly NOx / PM10 rates; otherwise they come from CET's Emissions
+    table, as in CET (see module docstring)."""
     nox_pm10_by_key, nox_by_combustion_type = _nox_pm10_index(acc_version), _combustion_nox()
+    hourly_nox_pm10 = real_avoided_cost_v2.has_hourly_nox_pm10()
     from .. import run_poc
     rows: list[dict] = []
     for m in run_poc.split_by_baseline_shape(measures).itertuples(index=False):      # a separate 2nd-baseline profile: two parts, summed below
@@ -173,8 +177,11 @@ def price_emissions_per_measure(measures: pd.DataFrame, acc_version: int = 2024,
         rul_quarters, eul_quarters = rul_for_emissions * 4.0, EUL_Yrs * 4.0                   # CalcEmissions' RULq / EULq
         install_quarter_index = int(m.Used_Year) * 4 + int(m.Used_Quarter)                   # the claim quarter's Qidx
 
-        co2_quarters = _hourly_co2_quarters(iou, sector, profile, zone)
+        co2_quarters = _hourly_quarters(iou, sector, profile, zone)
         nox_per_kwh, pm10_per_kwh = nox_pm10_by_key.get((iou, str(sector).upper(), profile, zone.upper()), (0.0, 0.0))
+        if hourly_nox_pm10 and co2_quarters:
+            nox_by_quarter = dict(_hourly_quarters(iou, sector, profile, zone, real_avoided_cost_v2.NOX_RATE))
+            pm10_by_quarter = dict(_hourly_quarters(iou, sector, profile, zone, real_avoided_cost_v2.PM10_RATE))
         first_year = {"co2": 0.0, "nox": 0.0, "pm10": 0.0}
         lifecycle = {"co2": 0.0, "nox": 0.0, "pm10": 0.0}
         if co2_quarters:
@@ -184,7 +191,11 @@ def price_emissions_per_measure(measures: pd.DataFrame, acc_version: int = 2024,
                     continue
                 counted_quarter += 1
                 AnnualkWh = _annual_kwh(quarter_index - install_quarter_index, kwh_per_unit_1st, kwh_per_unit_2nd, rul_quarters, eul_quarters)
-                quarter_emissions = {"co2": co2_tonnes_per_kwh * AnnualkWh, "nox": nox_per_kwh * AnnualkWh / 4.0, "pm10": pm10_per_kwh * AnnualkWh / 4.0}
+                if hourly_nox_pm10:          # the quarter's own NOx / PM10 per annual kWh, from the ACC's hourly rates (like CO2)
+                    quarter_emissions = {"co2": co2_tonnes_per_kwh * AnnualkWh, "nox": nox_by_quarter[quarter_index] * AnnualkWh,
+                                         "pm10": pm10_by_quarter[quarter_index] * AnnualkWh}
+                else:                        # CET: a flat annual rate, a quarter of it in each quarter
+                    quarter_emissions = {"co2": co2_tonnes_per_kwh * AnnualkWh, "nox": nox_per_kwh * AnnualkWh / 4.0, "pm10": pm10_per_kwh * AnnualkWh / 4.0}
                 for k, v in quarter_emissions.items():
                     lifecycle[k] += v
                     if counted_quarter <= 4:
@@ -218,7 +229,7 @@ def price_emissions_per_measure(measures: pd.DataFrame, acc_version: int = 2024,
 
 # ------------------------------------------------------------------------------------------------------------------------------------------------------------
 # The array version of price_emissions_per_measure (the reference: read it for the CalcEmissions mechanics; tests/test_performance.py requires the two to agree).
-# Per route (IOU_AC_Territory, AC_Elec_Target_Sector, profile, AC_Climate_Zone) the quarterly CO2 series is built once; each measure's sum over the quarters of its life is then a matrix
+# Per route (IOU_AC_Territory, AC_Elec_Target_Sector, profile, AC_Climate_Zone) the quarterly CO2 (and hourly-rate NOx / PM10) series is built once; each measure's sum over the quarters of its life is then a matrix
 # (measures x quarters) product. Rows are taken in chunks so a large route never holds more than CHUNK x quarters numbers at once.
 
 CHUNK = 20_000
@@ -240,6 +251,7 @@ def price_emissions(measures: pd.DataFrame, acc_version: int = 2024, market_effe
     """price_emissions_per_measure on arrays (same outputs, same order of columns)."""
     from .. import run_poc
     nox_pm10_by_key, nox_by_combustion_type = _nox_pm10_index(acc_version), _combustion_nox()
+    hourly_nox_pm10 = real_avoided_cost_v2.has_hourly_nox_pm10()
     m = run_poc.split_by_baseline_shape(measures).reset_index(drop=True)
     n = len(m)
     if n == 0:
@@ -268,7 +280,8 @@ def price_emissions(measures: pd.DataFrame, acc_version: int = 2024, market_effe
 
     on_kwh_per_unit_profile = np.zeros(n, dtype=bool)
     nox_per_kwh, pm10_per_kwh = np.zeros(n), np.zeros(n)
-    sums = {k: np.zeros(n) for k in ("first_year_co2_per_unit", "lifecycle_co2_per_unit", "first_year_kwh_per_unit", "lifecycle_kwh_per_unit")}
+    sums = {k: np.zeros(n) for k in ("first_year_co2_per_unit", "lifecycle_co2_per_unit", "first_year_kwh_per_unit", "lifecycle_kwh_per_unit",
+                                     "first_year_nox_per_unit", "lifecycle_nox_per_unit", "first_year_pm10_per_unit", "lifecycle_pm10_per_unit")}
     raw_iou = m["IOU_AC_Territory"].to_numpy(dtype=object)
     raw_sector = m["AC_Elec_Target_Sector"].to_numpy(dtype=object)
     raw_profile = m["Used_AC_Elec_Impact_Profile"].to_numpy(dtype=object)
@@ -280,11 +293,16 @@ def price_emissions(measures: pd.DataFrame, acc_version: int = 2024, market_effe
         nox_per_kwh[route_rows], pm10_per_kwh[route_rows] = nox, pm10
         if _is_kwh_per_unit(r_iou, r_sector, r_profile, r_zone):
             on_kwh_per_unit_profile[route_rows] = True
-        co2_quarters = _hourly_co2_quarters(r_iou, r_sector, r_profile, r_zone)
+        co2_quarters = _hourly_quarters(r_iou, r_sector, r_profile, r_zone)
         if not co2_quarters:
             continue
         quarter_index = np.array([q for q, _ in co2_quarters])
         co2_tonnes_per_kwh = np.array([c for _, c in co2_quarters])
+        if hourly_nox_pm10:
+            nox_by_quarter = dict(_hourly_quarters(r_iou, r_sector, r_profile, r_zone, real_avoided_cost_v2.NOX_RATE))
+            pm10_by_quarter = dict(_hourly_quarters(r_iou, r_sector, r_profile, r_zone, real_avoided_cost_v2.PM10_RATE))
+            nox_lb_per_kwh = np.array([nox_by_quarter[q] for q in quarter_index])
+            pm10_lb_per_kwh = np.array([pm10_by_quarter[q] for q in quarter_index])
         for start in range(0, len(route_rows), CHUNK):
             chunk_rows = route_rows[start:start + CHUNK]
             kwh_1st, kwh_2nd = kwh_per_unit_1st[chunk_rows].copy(), kwh_per_unit_2nd[chunk_rows].copy()
@@ -304,6 +322,11 @@ def price_emissions(measures: pd.DataFrame, acc_version: int = 2024, market_effe
             sums["first_year_co2_per_unit"][chunk_rows] = (np.where(in_first_year, AnnualkWh, 0.0) * co2_tonnes_per_kwh).sum(axis=1)
             sums["lifecycle_kwh_per_unit"][chunk_rows] = np.where(in_life, AnnualkWh, 0.0).sum(axis=1)
             sums["first_year_kwh_per_unit"][chunk_rows] = np.where(in_first_year, AnnualkWh, 0.0).sum(axis=1)
+            if hourly_nox_pm10:
+                sums["lifecycle_nox_per_unit"][chunk_rows] = (np.where(in_life, AnnualkWh, 0.0) * nox_lb_per_kwh).sum(axis=1)
+                sums["first_year_nox_per_unit"][chunk_rows] = (np.where(in_first_year, AnnualkWh, 0.0) * nox_lb_per_kwh).sum(axis=1)
+                sums["lifecycle_pm10_per_unit"][chunk_rows] = (np.where(in_life, AnnualkWh, 0.0) * pm10_lb_per_kwh).sum(axis=1)
+                sums["first_year_pm10_per_unit"][chunk_rows] = (np.where(in_first_year, AnnualkWh, 0.0) * pm10_lb_per_kwh).sum(axis=1)
 
     CO2Gas = m["IOU_AC_Territory"].map({i: discount_settings.get_co2_gas(i, acc_version) for i in m["IOU_AC_Territory"].unique()}).astype(float).to_numpy()
     CombustionType = m["CombustionType"]
@@ -315,15 +338,21 @@ def price_emissions(measures: pd.DataFrame, acc_version: int = 2024, market_effe
     lifecycle_therms_per_unit = np.select([rul > 0, eul > 0], [rul * thm1 + (eul - rul) * thm2, eul * thm1], default=0.0)
 
     out = {"CEInputID": m["CEInputID"].to_numpy()}
-    for scope, co2_per_unit, kwh_per_unit, therms_per_unit in (
-            ("FirstYear", sums["first_year_co2_per_unit"], sums["first_year_kwh_per_unit"], first_year_therms_per_unit),
-            ("Lifecycle", sums["lifecycle_co2_per_unit"], sums["lifecycle_kwh_per_unit"], lifecycle_therms_per_unit)):
+    for scope, co2_per_unit, kwh_per_unit, therms_per_unit, nox_per_unit, pm10_per_unit in (
+            ("FirstYear", sums["first_year_co2_per_unit"], sums["first_year_kwh_per_unit"], first_year_therms_per_unit,
+             sums["first_year_nox_per_unit"], sums["first_year_pm10_per_unit"]),
+            ("Lifecycle", sums["lifecycle_co2_per_unit"], sums["lifecycle_kwh_per_unit"], lifecycle_therms_per_unit,
+             sums["lifecycle_nox_per_unit"], sums["lifecycle_pm10_per_unit"])):
         for is_net, net_or_gross in ((True, "Net"), (False, "Gross")):
             elec_quantity_factor = NumUnits * ((NTGRkWh + market_effects_bens) if is_net else 1.0) * ir_x_rr_kwh
             gas_quantity_factor = NumUnits * ((NTGRTherm + market_effects_bens) if is_net else 1.0) * ir_x_rr_therm
             out[f"{scope}{net_or_gross}ElecCO2"] = elec_quantity_factor * co2_per_unit
-            out[f"{scope}{net_or_gross}ElecNOx"] = elec_quantity_factor * nox_per_kwh * kwh_per_unit / 4.0
-            out[f"{scope}{net_or_gross}ElecPM10"] = elec_quantity_factor * pm10_per_kwh * kwh_per_unit / 4.0
+            if hourly_nox_pm10:              # the ACC's hourly rates, quarter by quarter (like CO2)
+                out[f"{scope}{net_or_gross}ElecNOx"] = elec_quantity_factor * nox_per_unit
+                out[f"{scope}{net_or_gross}ElecPM10"] = elec_quantity_factor * pm10_per_unit
+            else:                            # CET: the Emissions table's flat annual rate, a quarter of it per quarter
+                out[f"{scope}{net_or_gross}ElecNOx"] = elec_quantity_factor * nox_per_kwh * kwh_per_unit / 4.0
+                out[f"{scope}{net_or_gross}ElecPM10"] = elec_quantity_factor * pm10_per_kwh * kwh_per_unit / 4.0
             out[f"{scope}{net_or_gross}GasCO2"] = gas_quantity_factor * CO2Gas * therms_per_unit
             out[f"{scope}{net_or_gross}GasNOx"] = gas_quantity_factor * combustion_nox_per_therm * therms_per_unit
     res = pd.DataFrame(out)
