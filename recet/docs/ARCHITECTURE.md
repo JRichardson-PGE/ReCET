@@ -168,7 +168,7 @@ Every module in the package. Paths are relative to `recet/`.
 | `pipeline/input_streams.py` | pricing | the cost-test set's input streams (OtherBen, OtherCost, TaxCredits in EE-2026; a set's own NEBs): one-time or annual over the life, from Measure columns, and the check of a set's own columns (COST_TESTS.md section 3) |
 | `pipeline/test_evaluator.py` | pricing | the cost tests priced from the run's definition set: every aggregate, test, NoAdmin and Gross variant, ratio, lifecycle and levelized column (COST_TESTS.md) |
 | `cost_test_sets.py` | job | cost-test definition sets (COST_TESTS.md): load and check a set's YAML, the set in force for a program year, the run's pinned set |
-| `pipeline/emissions.py` | pricing | CO2, NOx and PM10, ported from CET's CalcEmissions |
+| `pipeline/emissions.py` | pricing | CO2, NOx and PM10, ported from CET's CalcEmissions (electric CO2, NOx and PM10 on the ACC's hourly rates) |
 | `pipeline/data_loading.py` | pricing | reading `Measure.csv` and deriving the pricing fields (C1) |
 | `pipeline/statewide_allocation.py` | pricing | splitting statewide programs across the IOUs |
 | `pipeline/discount_settings.py` | pricing | discount rates and base year per PA and ACC version |

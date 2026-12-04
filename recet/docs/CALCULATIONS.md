@@ -720,6 +720,19 @@ co2(year, q) = SUM over hours i in quarter q of  shape_year(i) * rate(year, i)  
 
 Quarters exist only for years present in the ACC file: life beyond its last year adds **no** emissions (unlike prices, which use the nearest year).
 
+**C14.1a Electric NOx and PM10 per annual kWh, by quarter** (0.1.106, Jake 2026-12-04), when the ACC file has the hourly rates `nox_lb_per_kwh` and `pm10_lb_per_kwh`:
+
+```text
+nox(year, q)  = SUM over hours i in quarter q of  shape_year(i) * nox_lb_per_kwh(year, i)          same shape, routing and years as co2
+pm10(year, q) = SUM over hours i in quarter q of  shape_year(i) * pm10_lb_per_kwh(year, i)
+```
+
+The rates are the ACC Electric Model's own (Emissions sheet, "NOx / PM10 Emissions (lbs/MWh at meter)", which the workbook shows only for the dashboard's
+selected utility and year): `HR(i) * (HR(i) > 6,900 ? 0.232008 / 12,500 : 0.072875 / 6,900) * L(i) / 1000` for NOx and `HR(i) * (HR(i) > 6,900 ? 0.0896082 / 12,500 :
+0.0564124 / 6,900) * L(i) / 1000` for PM10, with `HR` the hourly heat rate of the utility's price zone (NP15 for PG&E, SP15 for SCE and SDG&E) and year, and `L` the
+utility's hourly energy loss factor (the same constants in the 2020-2026 ACCs). They are added to the ACC files by the research repository's extraction.
+CET does not do this: it reads one flat annual NOx / PM10 rate per (PA, sector, end use, zone) from its Emissions table (C14.3, the fallback).
+
 **C14.2 Kilowatt-hours in a quarter.** With `eul = EUL`, `rul = RUL` (0 if `RUL >= EUL`), `rulq = 4 * rul`, `eulq = 4 * eul`, quarter offset `k = qidx - install` where `install = 4 * Y0 + q0`, and per-unit `kWh1, kWh2` (`Used_UnitkWh1stBaseline`, `Used_UnitkWh2ndBaseline`; on a kWh-per-unit
 profile, C4.5, the profile's hours carry the kWh):
 
@@ -737,6 +750,9 @@ quarters counted: install <= qidx < install + eulq
 fe(net)  = Q * (NTGe + MEB, or 1 if gross) * IRe * RRe                      fg(net) = Q * (NTGt + MEB, or 1 if gross) * IRt * RRt
 
 ElecCO2   = fe * SUM over counted quarters of  co2(qidx)      * AnnualkWh(k)
+ElecNOx   = fe * SUM over counted quarters of  nox(qidx)      * AnnualkWh(k)              when the ACC file has the hourly NOx / PM10 rates (C14.1a)
+PM10      = fe * SUM over counted quarters of  pm10(qidx)     * AnnualkWh(k)
+   otherwise (CET's method):
 ElecNOx   = fe * SUM over counted quarters of  nox            * AnnualkWh(k) / 4          nox  = Emissions NOx for   (PA, target sector, end use, zone)   (0 if there is no row)
 PM10      = fe * SUM over counted quarters of  pm10           * AnnualkWh(k) / 4          pm10 = Emissions PM10, same key
    first-year: the first four counted quarters;   lifecycle: all of them
@@ -746,7 +762,8 @@ GasCO2    = fg * CO2Gas(PA) * G          GasNOx = fg * NOxfactor * G          NO
    G_lifecycle = rul*Th1 + (eul - rul)*Th2 if rul > 0;   eul*Th1 otherwise
 ```
 
-The Emissions table covers only a slice of the (PA, sector, end use, zone) keys, so NOx and PM10 are 0 for most electric measures (this is CET's own behavior). Output columns: `FirstYearNetElecCO2`, `FirstYearNetElecNOx`, `FirstYearNetElecPM10`, `FirstYearNetGasCO2`, `FirstYearNetGasNOx`,
+On CET's method, the Emissions table covers only a slice of the (PA, sector, end use, zone) keys, so NOx and PM10 are 0 for most electric measures (this is CET's own behavior);
+the hourly rates (C14.1a) give every priced profile its NOx and PM10. Output columns: `FirstYearNetElecCO2`, `FirstYearNetElecNOx`, `FirstYearNetElecPM10`, `FirstYearNetGasCO2`, `FirstYearNetGasNOx`,
 the five `FirstYearGross...` counterparts, and the ten `Lifecycle...` columns (`LifecycleNet...`, `LifecycleGross...`).
 
 ---------------------------------------------------------------------------------------------------------------------------------
@@ -877,6 +894,10 @@ repository, which runs each year on the 2024 ACC with its claim year as First Ye
    differ only for a file whose rows give two different years. A file that still has the column is read and the column ignored, and CEDARS' rules that test or read
    `ProgramCost.ClaimYearQuarter` are left out of the rule sets ReCET ships (`filing_rules.NOT_TAKEN`). The CET replicas (`recet/cet_versions`) still read it as CET did when
    a file has it, else `PrgYear`.
+13. **Electric NOx and PM10 are priced on the ACC's hourly rates** (0.1.106, Jake 2026-12-04; C14.1a): the ACC Electric Model's own NOx and PM10 rates per hour for the
+   utility's price zone and each year, times the measure's shifted 8,760, summed per quarter and counted like CO2. CET reads one flat annual rate per (PA, sector,
+   end use, zone) from its Emissions table, which has rows only for the legacy TOU and DEER profiles (and three duplicate rows for 17 PG&E TOU end uses), so it
+   reports 0 NOx and PM10 for every other profile. An ACC file extracted without the hourly columns is priced CET's way.
 
 **Limitations.**
 
@@ -890,7 +911,8 @@ repository, which runs each year on the 2024 ACC with its claim year as First Ye
   Market effects at 5% match CET jobs 121842 / 121841 on participant costs and bill impacts.
   These paths are covered by the hand-computed tests in `tests`.
 * The gas ACCs are extracted from E3's workbooks, not taken from CET. The project notes record an unexplained 0.7-2.9% gap between the workbook's gas Commodity and CET's own gas-table export; it does not show in the real runs, where `GasBen` agrees to 4 decimals.
-* Emissions beyond the last ACC year are not counted (C14.1), and NOx/PM10 come from the Emissions table (CET's), which covers only part of the keys.
+* Emissions beyond the last ACC year are not counted (C14.1). Electric NOx/PM10 come from the ACC's hourly rates (C14.1a, a deliberate difference from CET); on an ACC
+  file without them, from the Emissions table (CET's), which covers only part of the keys.
 * Input columns that are read but not used: `RateScheduleElec`, `RateScheduleGas` (rate schedules always come from `PA` and sector), and every descriptive column (INPUT_FIELDS.md lists them).
 * Every CET measure-level output column is produced (2026-10-23) except `JobID` (CET's job number) and `PA`, which in CET's output is the measure's `IOU_AC_Territory` (echoed with the
   inputs).

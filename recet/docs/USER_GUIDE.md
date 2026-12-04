@@ -32,8 +32,8 @@ that the tool can calculate: benefits, supply costs, participant and bill-impact
 | `2026` | the 2026 ACC (final, v1b) | 2027 (the 2026 ACC is CET's Avoided Cost Version 2028, which has no tables yet; the rows labeled 2027, a corrected Version 2026, hold the same values as 2026) |
 
 You can replace 8,760-hour load profiles, gas monthly profiles and the ACC files themselves with your own; a supplied item that **matches** a built-in one replaces it, one that matches nothing is added. The avoided costs and load
-profiles are ReCET's own (the ACC releases and CEDARS' profile library); from CET it uses only its run parameters (discount rates, base year, gas CO2), its NOx / PM10
-and combustion-type factors and its retail rate schedules, picked by ACC version.
+profiles are ReCET's own (the ACC releases and CEDARS' profile library); from CET it uses only its run parameters (discount rates, base year, gas CO2), its combustion-type
+factors (gas NOx), its NOx / PM10 factors (only with an ACC file that lacks the hourly NOx / PM10 rates) and its retail rate schedules, picked by ACC version.
 
 ---------------------------------------------------------------------------------------------------------------------------------
 

@@ -96,14 +96,14 @@ def cmd_warm_cache(a, s: Settings) -> int:
             continue
         t0 = time.time()
         store = acc_store.AccStore(p)
-        cols = WARM_COLUMNS
+        cols = WARM_COLUMNS + [c for c in ("nox_lb_per_kwh", "pm10_lb_per_kwh") if c in pq.ParquetFile(str(p)).schema_arrow.names]   # 0.1.106: priced when present
         if a.all:
             import pyarrow.types as pt
             schema = pq.ParquetFile(str(p)).schema_arrow
             cols = WARM_COLUMNS + [f.name for f in schema if f.name not in acc_store.KEY_COLUMNS and (pt.is_floating(f.type) or pt.is_integer(f.type))]
         for c in dict.fromkeys(cols):
             store.column(c)
-            if c != "emission_rate_tonnes_per_kwh":      # the $/MWh columns are priced in $/kWh: their divided copy (acc_store.scaled_column) is cached too
+            if c not in ("emission_rate_tonnes_per_kwh", "nox_lb_per_kwh", "pm10_lb_per_kwh"):   # the $/MWh columns are priced in $/kWh: their divided copy (acc_store.scaled_column) is cached too
                 store.scaled_column(c, 1000.0)
             for k in [k for k in store._columns if k == c or k.startswith(f"{c}/")]:
                 store._columns.pop(k, None)              # drop the memory maps; the .npy files stay
