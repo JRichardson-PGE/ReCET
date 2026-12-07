@@ -230,13 +230,25 @@ def load_hourly_by_year(iou_label: str, cz_label: str, cost_test: str = "TRC", c
     return _store().series(iou_label, cz_label, cost_test, "total_avoided_cost" if component is None else component)
 
 
+# The ACC's hourly emission rates: CO2 (tonnes per kWh, every ACC file) and, from 0.1.106, NOx and PM10 (pounds per kWh at the meter, the ACC Electric
+# Model's own Emissions-sheet rates for the utility's price zone and year; a file extracted before then has no such columns, see has_hourly_nox_pm10).
+CO2_RATE, NOX_RATE, PM10_RATE = "emission_rate_tonnes_per_kwh", "nox_lb_per_kwh", "pm10_lb_per_kwh"
+
+
+@lru_cache(maxsize=1)
+def has_hourly_nox_pm10() -> bool:
+    """True when the loaded electric ACC file carries the hourly NOx and PM10 rates (NOX_RATE, PM10_RATE); False for a file without them, which then
+    prices electric NOx and PM10 on CET's Emissions table as CET does (pipeline/emissions.py)."""
+    import pyarrow.parquet as pq
+    return {NOX_RATE, PM10_RATE} <= set(pq.ParquetFile(str(_pq())).schema_arrow.names)
+
+
 @lru_cache(maxsize=512)
-def load_emission_rate_by_year(iou_label: str, cz_label: str) -> dict[int, np.ndarray]:
-    """{year: array(8760,)} of the ACC's own hourly grid emission rate
-    (tonnes CO2 per kWh, `emission_rate_tonnes_per_kwh` in the extraction)
-    for one (iou, real climate zone) pair. TRC rows are used; the rate does
-    not depend on cost test in any way this POC relies on."""
-    return _store().series(iou_label, cz_label, "TRC", "emission_rate_tonnes_per_kwh", divisor=None)
+def load_emission_rate_by_year(iou_label: str, cz_label: str, column: str = CO2_RATE) -> dict[int, np.ndarray]:
+    """{year: array(8760,)} of one of the ACC's own hourly emission rates for one (iou, real climate zone) pair: the grid CO2 rate (tonnes CO2 per kWh,
+    `emission_rate_tonnes_per_kwh` in the extraction) by default, or `column` = NOX_RATE / PM10_RATE (pounds per kWh). TRC rows are used; the rates
+    do not depend on the cost test."""
+    return _store().series(iou_label, cz_label, "TRC", column, divisor=None)
 
 
 def _scg_iou(cz: str) -> str:
@@ -273,14 +285,14 @@ def _resolve_zone(iou_label: str, cz_label: str) -> tuple[str, str, bool]:
     return iou_label, cz_label, True
 
 
-def get_emission_rate_series(pa: str, climate_zone: str) -> dict[int, np.ndarray]:
-    """Hourly emission-rate series for a measure's PA and zone, from the same utility that prices its avoided costs (_iou_for; SCG: SCE where SCE has
-    native data, else PG&E). The documented SCE CZ5 / SDG&E CZ6/CZ8 stand-ins apply; any other zone not covered by that utility falls back to a mean across
-    its covered zones."""
+def get_emission_rate_series(pa: str, climate_zone: str, column: str = CO2_RATE) -> dict[int, np.ndarray]:
+    """Hourly emission-rate series (CO2 by default, or `column` = NOX_RATE / PM10_RATE) for a measure's PA and zone, from the same utility that prices
+    its avoided costs (_iou_for; SCG: SCE where SCE has native data, else PG&E). The documented SCE CZ5 / SDG&E CZ6/CZ8 stand-ins apply; any other zone
+    not covered by that utility falls back to a mean across its covered zones."""
     iou_label, cz_label, blended = _resolve_zone(_iou_for(pa, climate_zone), f"CZ{climate_zone}")
     if not blended:
-        return load_emission_rate_by_year(iou_label, cz_label)
-    per_zone = [load_emission_rate_by_year(iou_label, cz) for cz in _covered_zones()[iou_label]]
+        return load_emission_rate_by_year(iou_label, cz_label, column)
+    per_zone = [load_emission_rate_by_year(iou_label, cz, column) for cz in _covered_zones()[iou_label]]
     return {y: np.mean([pz[y] for pz in per_zone], axis=0) for y in sorted(per_zone[0])}
 
 

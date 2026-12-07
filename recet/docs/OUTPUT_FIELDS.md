@@ -1372,7 +1372,10 @@ AnnualkWh(k) = the per-unit annual kWh in force during quarter k, with  EQ = 4 *
                               kWh2 * (EQ - floor(EQ))                   if only EQ falls inside quarter k;   else kWh2
    counted quarters: k = 0 ... EQ - 1 (the quarters of 0.2)
 
-nox, pm10 = the NOx / PM10 rate (lb per kWh) of the Emissions table (CET's) for the key
+nox(k), pm10(k) = pounds of NOx / PM10 emitted per annual kWh delivered in quarter k, when the ACC file has the hourly rates (0.1.106):
+   SUM over the hours i of quarter(k) of  shape(i) * nox_lb_per_kwh(year(k), i)       (pm10: pm10_lb_per_kwh; the ACC Electric Model's own
+   Emissions-sheet rates at the meter for the utility's price zone, same zone / IOU routing and years as co2(k))
+nox, pm10 = otherwise (an ACC file without those columns), as CET: the NOx / PM10 rate (lb per annual kWh) of the Emissions table (CET's) for the key
             (PA, AC_Elec_Target_Sector, AC_Elec_Impact_Profile, AC_Climate_Zone); 0 where the table has no row
 NOxfactor = the NOx factor (lb per therm) of the CombustionType table (CET's) for CombustionType; 0 when CombustionType is blank or unknown
 CO2Gas    = metric tons of CO2 per therm, the run parameters' value for PA and the ACC version (0.00531; 0.00585 on the 2020 and 2021 ACCs)
@@ -1421,7 +1424,21 @@ LifecycleGrossElecCO2 = fe_gross * SUM over k = 0 ... n-1 of          co2(k) * A
 - `LifecycleNetElecPM10`: Lifecycle Net Electric PM10 emissions avoided. Unit: Pounds.
 - `LifecycleGrossElecPM10`: Lifecycle Gross Electric PM10 emissions avoided. Unit: Pounds.
 
-**Formula**
+**Formula**, when the ACC file has the hourly NOx / PM10 rates (every built-in ACC from 0.1.106's reference data; priced like CO2):
+
+```text
+FirstYearNetElecNOx    = fe_net   * SUM over k = 0 ... min(3, n-1) of  nox(k)  * AnnualkWh(k)
+FirstYearGrossElecNOx  = fe_gross * SUM over k = 0 ... min(3, n-1) of  nox(k)  * AnnualkWh(k)
+LifecycleNetElecNOx    = fe_net   * SUM over k = 0 ... n-1 of          nox(k)  * AnnualkWh(k)
+LifecycleGrossElecNOx  = fe_gross * SUM over k = 0 ... n-1 of          nox(k)  * AnnualkWh(k)
+FirstYearNetElecPM10   = fe_net   * SUM over k = 0 ... min(3, n-1) of  pm10(k) * AnnualkWh(k)
+FirstYearGrossElecPM10 = fe_gross * SUM over k = 0 ... min(3, n-1) of  pm10(k) * AnnualkWh(k)
+LifecycleNetElecPM10   = fe_net   * SUM over k = 0 ... n-1 of          pm10(k) * AnnualkWh(k)
+LifecycleGrossElecPM10 = fe_gross * SUM over k = 0 ... n-1 of          pm10(k) * AnnualkWh(k)
+```
+
+This departs from CET on purpose (Jake, 2026-12-04): CET reads one flat annual rate per key from its Emissions table, which has rows only for the legacy
+TOU and DEER profiles, so every other profile reports 0. On an ACC file without the hourly rates the tool keeps CET's method:
 
 ```text
 FirstYearNetElecNOx    = fe_net   * SUM over k = 0 ... min(3, n-1) of  nox  * AnnualkWh(k) / 4
@@ -1434,7 +1451,9 @@ LifecycleNetElecPM10   = fe_net   * SUM over k = 0 ... n-1 of          pm10 * An
 LifecycleGrossElecPM10 = fe_gross * SUM over k = 0 ... n-1 of          pm10 * AnnualkWh(k) / 4
 ```
 
-The `/ 4` is because `nox` and `pm10` are per annual kWh and each quarter carries a quarter of a year. **Inputs:** those of `FirstYearNetElecCO2`, plus `AC_Elec_Target_Sector`, `AC_Elec_Impact_Profile`, `AC_Climate_Zone`, `IOU_AC_Territory` (the Emissions table key).
+The `/ 4` is because the table's `nox` and `pm10` are per annual kWh and each quarter carries a quarter of a year. **Inputs:** those of `FirstYearNetElecCO2`, plus the ACC's
+`nox_lb_per_kwh` and `pm10_lb_per_kwh` when present, else `AC_Elec_Target_Sector`, `AC_Elec_Impact_Profile`, `AC_Climate_Zone`, `IOU_AC_Territory` (the Emissions table key).
+The examples below are priced on an ACC file without the hourly rates.
 
 - Example A, `FirstYearNetElecNOx`: 0, because the Emissions table has no row for the key (PGE, Residential, `W_SHAPE`, zone 13) = **0.0000**
 - Example A, `FirstYearNetElecPM10`: 0, same key = **0.0000**

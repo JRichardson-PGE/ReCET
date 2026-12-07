@@ -340,7 +340,8 @@ def annual_kwh(k, kwh1, kwh2, rulq, eulq):
 
 
 def hourly_co2_quarters(shape, represents_year, rates_t_per_kwh):
-    """C14.1, hourly profile: [(quarter index = 4 x year + quarter, tonnes CO2 per annual kWh in that quarter)]. `rates_t_per_kwh`: {year: array(8760)}."""
+    """C14.1, hourly profile: [(quarter index = 4 x year + quarter, tonnes CO2 per annual kWh in that quarter)]. `rates_t_per_kwh`: {year: array(8760)}.
+    The same sum gives C14.1's NOx and PM10 per annual kWh from the ACC's hourly NOx / PM10 rates (pounds per kWh)."""
     quarters = []
     for y in sorted(rates_t_per_kwh):
         sh = shift_shape(shape, y, represents_year)
@@ -349,8 +350,11 @@ def hourly_co2_quarters(shape, represents_year, rates_t_per_kwh):
     return quarters
 
 
-def emissions(d, quarters, nox, pm10, co2_gas, nox_gas, meb):
-    """C14.2-C14.3. `quarters`: from hourly_co2_quarters."""
+def emissions(d, quarters, nox, pm10, co2_gas, nox_gas, meb, nox_quarters=None, pm10_quarters=None):
+    """C14.2-C14.3. `quarters`: from hourly_co2_quarters. `nox_quarters` / `pm10_quarters` (the same, on the ACC's hourly NOx / PM10 rates): given
+    when the ACC file has those rates, and then used instead of the Emissions table's flat `nox` / `pm10`."""
+    hourly = nox_quarters is not None
+    nq, pq_ = (dict(nox_quarters), dict(pm10_quarters)) if hourly else ({}, {})
     eul = d["eul"]
     rul = d["rul"] if d["rul"] < eul else 0.0
     rulq, eulq = rul * 4.0, eul * 4.0
@@ -363,7 +367,8 @@ def emissions(d, quarters, nox, pm10, co2_gas, nox_gas, meb):
             continue
         seq += 1
         ak = annual_kwh(qidx - install, d["kwh1"], d["kwh2"], rulq, eulq)
-        for key, v in (("co2", co2 * ak), ("nox", nox * ak / 4.0), ("pm", pm10 * ak / 4.0)):
+        per_q = (("nox", nq[qidx] * ak), ("pm", pq_[qidx] * ak)) if hourly else (("nox", nox * ak / 4.0), ("pm", pm10 * ak / 4.0))
+        for key, v in (("co2", co2 * ak),) + per_q:
             lc[key] += v
             if seq <= 4:
                 fy[key] += v
