@@ -3,6 +3,17 @@
 ReCET's releases, newest first. Each entry says what changed, why, and how it was checked; the version is `recet/__init__.py`'s `__version__`.
 Releases before 0.1.31 are not recorded here.
 
+- 0.1.107 (2026-12-08, Jake): the legacy DEER profiles are drawn on 1991. Their catalog rows have no `year_represented`, and ReCET used the 2009 default for
+  them; Jake confirmed with the CEDARS team that they represent 1991 (1 January a Tuesday). A profile whose name starts `DEER:` and has no year stated is now
+  aligned from 1991: -1 day onto the 2024/2026 ACCs' 2018 weekdays (was -3) and +1 day onto the 2020/2021/2022 ACCs' weekdays (was -1). Other profiles with no
+  year keep 2009. The rule is the same in the library (`real_impact_profiles.DEER_REPRESENTS_YEAR`), in consolidating it (`profile_library`, whose same-profile
+  test includes the calendar) and in a supplied 8,760 file without `represents_year` (`overrides`). The packaged System zone catalog was built on the 2009
+  calendar, so a DEER profile's System zone is now calculated at run time until the catalog is rebuilt (`build_info.json` records `deer_represents_year`; other
+  profiles still read the catalog). C4.2 and the input field notes say so. CEDARS' 2028 quarterly table rotates DEER profiles +2 days onto 2018, which is
+  neither calendar. Checked by new tests in tests/test_deer_calendar.py: the alignment offsets, the catalog's years, a supplied file's blank year, the
+  consolidation key, and the System zone catalog bypass. The regression fixtures' expected outputs are rewritten (`recet regress check --update`): both jobs
+  price DEER profiles on the 2024 ACC, and portfolio `ElecBen` moves +2.1% (k10_three_zones 9,576,443 to 9,774,754; c3_three_zones 586,202 to 598,687).
+
 - 0.1.106 (2026-12-04, Jake): electric NOx and PM10 are priced on the ACC's own hourly rates. Every ACC Electric Model (2020-2026) computes hourly NOx and PM10
   rates in pounds per MWh at the meter on its Emissions sheet (heat rate x 0.232008 / 12,500 lb per Btu above the 6,900 Btu/kWh cutoff, 0.072875 / 6,900 at or
   below it, for NOx; 0.0896082 / 12,500 and 0.0564124 / 6,900 for PM10; x the hourly energy loss factor), but shows them only for the dashboard's selected

@@ -5,7 +5,7 @@ Jake's rule (2026-10-31): consolidate ONLY profiles that match 100%, never withi
 * their hourly rows are identical: the same climate zones, and in every zone the same 8,760 hours with bit-for-bit the same `impact` values, in the same
   order (`fingerprint`: SHA-256 over every column but the id, in file order, so the repaired shapes real_impact_profiles.shapes_from_frame builds from
   them are identical too), and
-* they are drawn on the same calendar (`represents_year` as ReCET prices it: year_represented, blank = 2009), so their weekday alignment is the same.
+* they are drawn on the same calendar (`represents_year` as ReCET prices it: year_represented; blank = 1991 for a DEER: name, else 2009), so their weekday alignment is the same.
 
 Names differ freely: CEDARS stores each start-year-2028 deemed shape once per IOU territory, and the same shape can be filed under different Impact
 Profile Names. A consolidated profile keeps every name.
@@ -42,6 +42,7 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
 DEFAULT_REPRESENTS_YEAR = 2009                  # = real_impact_profiles.DEFAULT_REPRESENTS_YEAR (not imported: this module needs no reference folder)
+DEER_REPRESENTS_YEAR = 1991                     # = real_impact_profiles.DEER_REPRESENTS_YEAR
 METADATA_KEY = b"recet.consolidation"
 REPORT_NAME = "consolidation_report.json"
 
@@ -133,8 +134,9 @@ def consolidate(src, out, *, log=print) -> dict:
 
     src_shape = cat["shape_id"] if "shape_id" in cat.columns else cat["id"]
     src_shape = pd.array(src_shape, dtype="Int64")
-    year = cat["year_represented"].fillna(DEFAULT_REPRESENTS_YEAR).astype(int) if "year_represented" in cat.columns else pd.Series(
-        DEFAULT_REPRESENTS_YEAR, index=cat.index)
+    deer = cat["end_use_name"].astype(str).str.startswith("DEER:") if "end_use_name" in cat.columns else pd.Series(False, index=cat.index)
+    blank_year = pd.Series(np.where(deer, DEER_REPRESENTS_YEAR, DEFAULT_REPRESENTS_YEAR), index=cat.index)
+    year = cat["year_represented"].fillna(blank_year).astype(int) if "year_represented" in cat.columns else blank_year
     has_data = np.array([not pd.isna(s) and int(s) in groups for s in src_shape], dtype=bool)
 
     # 2. the same profile = the same rows and the same calendar; its stored id = the smallest source row-group id among its names
