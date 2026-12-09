@@ -253,8 +253,10 @@ as re-issued on 2026-10-20, which is on the real 2018 calendar (`represents_year
 to 1 and SDG&E's winter on-peak share is the remainder to 1. Their catalog rows carry `hourly_source = TOU H-factor 8,760`. (Before 0.1.18 they were drawn on the
 earlier ACC map, which followed the 2025 calendar, with `represents_year` = 2025.)
 
-**C4.2 Calendar alignment.** A profile is drawn on the weekdays of the year it represents (`represents_year`; 2009, the DEER reference year, when blank; 2018 for the TOU
-8,760s). An ACC's hourly avoided costs follow **one calendar's weekdays in every forecast year**: **2018** for the 2024 and 2026 ACCs (hour 1 is a Monday; the weekly
+**C4.2 Calendar alignment.** A profile is drawn on the weekdays of the year it represents (`represents_year`; when blank, **1991** for the legacy DEER profiles, whose names start
+`DEER:`, and 2009 for any other profile; 2018 for the TOU 8,760s). The DEER year was confirmed with the CEDARS team on 2026-12-08: 1 January 1991 is a Tuesday, so a
+DEER profile moves `d = -1` day on the 2024/2026 ACCs and `d = +1` on the 2020/2021/2022 ACCs (before 0.1.107 ReCET used 2009, `d = -3` and `-1`; CEDARS' 2028 quarterly
+table moves them `+2` days onto 2018, as if they started on a Saturday). An ACC's hourly avoided costs follow **one calendar's weekdays in every forecast year**: **2018** for the 2024 and 2026 ACCs (hour 1 is a Monday; the weekly
 low in distribution and transmission value falls on days 6-7 of every week of every year) and **2020** for the 2021 and 2022 ACCs (hour 1 is Wednesday 1 January
 2020), and **2025** for the 2020 ACC (hour 1 is Wednesday 1 January 2025; C3.6). The calendar year `A` is read from the ACC file's hour stamps (2018 when a supplied file has none). Every profile is rotated **once**, onto `A`, and the same
 aligned shape prices every year. With Monday = 0:

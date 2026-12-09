@@ -32,7 +32,8 @@ nothing in engine.py needs to know the data source changed, only which
 functions build the (shape, represents_year) pair per measure.
 
 DAY-OF-WEEK SHIFT (2026-10-02, Jake: the 8,760 path with the correct shift, not CEDARS' errors). A profile is drawn on its own represents_year's calendar
-(the catalog's `year_represented`; 2009, the DEER reference year, when blank; 2018 for the TOU H-factor 8,760s), while the ACC's hourly data follow one
+(the catalog's `year_represented`; when blank, 1991 for the legacy DEER profiles (names starting "DEER:"; Jake 2026-12-08, confirmed with the CEDARS team) and
+2009 for any other; 2018 for the TOU H-factor 8,760s), while the ACC's hourly data follow one
 calendar's weekdays in every forecast year: 2018 for the 2024 and 2026 ACCs, 2020 for the 2021 and 2022 ACCs, 2025 for the 2020 ACC (acc_calendar_year(), read from the ACC file's
 hour stamps). shift_for_year() therefore rotates every profile once, by the signed weekday difference to that calendar taken the short way round (-3..+3
 days), and the same aligned shape prices every year. The TOU 8,760s are drawn on the 2026 ACC's 2018-calendar TOU map (since 0.1.18; before, on the
@@ -40,10 +41,9 @@ days), and the same aligned shape prices every year. The TOU 8,760s are drawn on
 and rotates one day too far for negative offsets; that rule reproduces CEDARS' published quarterly values exactly (kept as cedars_shift_for_year, reference
 only) but is not what the POC prices with.
 
-KNOWN DEER DISCREPANCY (same finding, not re-litigated here): DEER-named
-profiles (end_use_name starting "DEER:") do not fit this formula as well
-as other profiles even with the documented reference year -- flagged via
-profile_meta()'s `is_deer`, not special-cased or excluded.
+DEER CALENDAR (0.1.107): the legacy DEER profiles (end_use_name starting "DEER:") have no year in the catalog and are drawn on 1991 (1 January a Tuesday),
+so they move -1 day onto 2018 and +1 day onto 2020 / 2025. Until 0.1.107 they took the 2009 default (-3 days onto 2018). CEDARS' own 2028 table rotates them
++2 days, as if they started on a Saturday; neither rule is the 1991 calendar.
 """
 from __future__ import annotations
 
@@ -59,7 +59,8 @@ import pyarrow.parquet as pq
 from .. import paths
 
 HOURS_PER_YEAR = 8760
-DEFAULT_REPRESENTS_YEAR = 2009  # DEER convention; also the observed catalog default for null year_represented
+DEFAULT_REPRESENTS_YEAR = 2009  # the observed catalog default for a null year_represented (non-DEER profiles)
+DEER_REPRESENTS_YEAR = 1991     # legacy DEER profiles (names starting "DEER:") with no year stated (Jake 2026-12-08)
 
 
 def _catalog_path() -> Path:
@@ -133,7 +134,8 @@ def _catalog() -> pd.DataFrame:
     df = pd.read_parquet(_catalog_path())
     df["_sector_key"] = df["target_sector"].astype(str).str.upper()
     df["is_deer"] = df["end_use_name"].str.startswith("DEER:")
-    df["represents_year"] = df["year_represented"].fillna(DEFAULT_REPRESENTS_YEAR).astype(int)
+    df["represents_year"] = df["year_represented"].fillna(
+        pd.Series(np.where(df["is_deer"], DEER_REPRESENTS_YEAR, DEFAULT_REPRESENTS_YEAR), index=df.index)).astype(int)
     df["shape_id"] = df["id"].astype("Int64") if "shape_id" not in df.columns else df["shape_id"].astype("Int64")
     return df
 

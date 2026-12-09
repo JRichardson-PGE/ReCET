@@ -38,6 +38,7 @@ import pandas as pd
 HOURS = 8760
 SUM_TOLERANCE = 1e-3            # an impact shape whose sum is within 0.1% of 1 is used exactly as given
 DEFAULT_REPRESENTS_YEAR = 2009  # same default as the CEDARS library for a profile with no year stated
+DEER_REPRESENTS_YEAR = 1991     # ... and for a legacy DEER profile (a name starting "DEER:"), as in real_impact_profiles
 
 
 class OverrideError(ValueError):
@@ -216,9 +217,10 @@ def load_user_profiles(path: str | Path, normalize: bool = True) -> UserProfiles
         raise OverrideError("8,760 profile file: impact contains NaN/inf")
     if has_year:
         yr = pd.to_numeric(df["represents_year"], errors="coerce")
-        df["year_n"] = yr.fillna(DEFAULT_REPRESENTS_YEAR).astype(int)
     else:
-        df["year_n"] = DEFAULT_REPRESENTS_YEAR
+        yr = pd.Series(np.nan, index=df.index)
+    blank_year = np.where(df["end_use_name"].str.startswith("DEER:"), DEER_REPRESENTS_YEAR, DEFAULT_REPRESENTS_YEAR)
+    df["year_n"] = yr.fillna(pd.Series(blank_year, index=df.index)).astype(int)
     df["basis_n"] = df["profile_basis"].map(norm_basis) if has_basis else "share"
 
     entries: list[_Entry] = []

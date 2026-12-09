@@ -180,10 +180,11 @@ def resolve(shape_key: str, pa: str, target_sector: str) -> Choice:
         return Choice(None, "no profile")
     acc_key, why = catalog_usable()
     if acc_key is not None:
-        hit = _catalog().get((acc_key, int(pid)))
+        stale_deer = rip.profile_meta(pid)["is_deer"] and _build_info().get("deer_represents_year") != rip.DEER_REPRESENTS_YEAR
+        hit = None if stale_deer else _catalog().get((acc_key, int(pid)))   # a catalog built before 0.1.107 drew DEER profiles on 2009
         if hit is not None and not pd.isna(hit):
             return Choice(str(hit), "catalog")
-        why = why or "profile not in catalog"
+        why = why or ("catalog built on the older DEER calendar" if stale_deer else "profile not in catalog")
     totals = zone_totals(pa, rip._profile_shapes_by_zone(pid), rip.profile_meta(pid)["represents_year"])
     return Choice(pick(totals), f"calculated ({why})", totals)
 
@@ -212,7 +213,7 @@ def build_catalog(out_dir: Path | None = None, version_keys: tuple[str, ...] | N
 
     sums: dict[str, dict[tuple[str, str], np.ndarray]] = {}
     calendars: dict[str, int] = {}
-    info = {"library_bytes": lib.stat().st_size, "deciding_cost_test": DECIDING_COST_TEST, "acc": {}}
+    info = {"library_bytes": lib.stat().st_size, "deciding_cost_test": DECIDING_COST_TEST, "deer_represents_year": rip.DEER_REPRESENTS_YEAR, "acc": {}}
     saved = paths._runtime["acc_electric"]
     try:
         for k in keys:
