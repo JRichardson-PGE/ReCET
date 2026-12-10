@@ -3,6 +3,18 @@
 ReCET's releases, newest first. Each entry says what changed, why, and how it was checked; the version is `recet/__init__.py`'s `__version__`.
 Releases before 0.1.31 are not recorded here.
 
+- 0.1.108 (2026-12-10, Jake): the packaged System zone catalog is rebuilt on the current reference data. The library gained the 4,308 profiles CEDARS
+  published for 2028 (ids 27003-31316, 1,077 per IOU), took the new 8,760s of 401 profiles CEDARS changed and climate zones 6 and 8 of 21 SDG&E DEER profiles,
+  and its TOU 8,760s gained SDG&E CZ14/15 and SCG Misc._Commercial CZ15/16; the electric ACC files carry the hourly NOx/PM10 columns of 0.1.106; and the 2020
+  ACC is in it. The previous catalog matched none of these files (`build_info.json` records their sizes), so every System measure's zone was being calculated at
+  run time, and it predated the 1991 DEER calendar of 0.1.107. The new one covers all five built-in ACCs and 26,167 profiles with hourly data, and records
+  `deer_represents_year` 1991. Against the previous catalog, 416 profiles choose another zone under at least one ACC (2020 ACC not compared, it was not in the
+  old one; 2021: 224, 2022: 252, 2024: 235, 2026: 337), all of them profiles whose 8,760s, zones or calendar changed; most are SDG&E TOU profiles, which now
+  choose the new CZ14 or CZ15 (211 of 225 on the 2026 ACC, their total avoided cost 1.4% lower on average, 6.7% at most). No code changes: a run on reference
+  data that differs from the catalog's still calculates the zone itself (`SystemZoneSource`). Checked by tests/test_system_zones.py and
+  tests/test_deer_calendar.py, and on the laptop: `recet data verify --full` on the updated folder, and a job pricing a new, a changed and an SDG&E CZ14 TOU
+  profile.
+
 - 0.1.107 (2026-12-08, Jake): the legacy DEER profiles are drawn on 1991. Their catalog rows have no `year_represented`, and ReCET used the 2009 default for
   them; Jake confirmed with the CEDARS team that they represent 1991 (1 January a Tuesday). A profile whose name starts `DEER:` and has no year stated is now
   aligned from 1991: -1 day onto the 2024/2026 ACCs' 2018 weekdays (was -3) and +1 day onto the 2020/2021/2022 ACCs' weekdays (was -1). Other profiles with no
