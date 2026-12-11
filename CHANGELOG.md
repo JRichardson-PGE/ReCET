@@ -3,6 +3,13 @@
 ReCET's releases, newest first. Each entry says what changed, why, and how it was checked; the version is `recet/__init__.py`'s `__version__`.
 Releases before 0.1.31 are not recorded here.
 
+- 0.1.109 (2026-12-11, Jake): the packaged System zone catalog is rebuilt again after CEDARS revised the 8,760s of its 72 new Room AC/HP profiles
+  (ids 31053-31124, every zone; the hourly values move by up to 0.022). The library file's size changed with them, so the 0.1.108 catalog no longer matched it
+  and every System measure's zone was being calculated at run time. Against 0.1.108, one profile chooses another zone: 31061 (PG&E) on the 2024 ACC, climate
+  zone 5 instead of 1. Every other row keeps its zone, and only the 72 revised profiles' zone totals change. Only `build_info.json`'s `library_bytes` changes
+  there. No code changes. Checked by tests/test_system_zones.py and tests/test_deer_calendar.py, and on the laptop: `recet data verify --full` on the updated
+  folder and a row-by-row comparison with the 0.1.108 catalog.
+
 - 0.1.108 (2026-12-10, Jake): the packaged System zone catalog is rebuilt on the current reference data. The library gained the 4,308 profiles CEDARS
   published for 2028 (ids 27003-31316, 1,077 per IOU), took the new 8,760s of 401 profiles CEDARS changed and climate zones 6 and 8 of 21 SDG&E DEER profiles,
   and its TOU 8,760s gained SDG&E CZ14/15 and SCG Misc._Commercial CZ15/16; the electric ACC files carry the hourly NOx/PM10 columns of 0.1.106; and the 2020
