@@ -382,6 +382,7 @@ def rates_template(acc_key: str = "2026") -> dict[str, pd.DataFrame]:
         cols = [c if c != "GasRateSchedule" else "Schedule" for c in cols]
         t = t[cols].copy()
         if "Year" in t:
+            t = t.dropna(subset=["Year"])  # pricing drops them too (rate_schedules): gaps in CET's 2020/2021 ACC exports
             t["Year"] = t["Year"].astype(int)
         t.insert(0, "ACC", acc_year)
         out[sheet] = t.sort_values([c for c in cols if c in ("PA", "Schedule", "Year", "TargetSector", "GasSector")]).reset_index(drop=True)
