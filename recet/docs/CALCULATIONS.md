@@ -200,7 +200,7 @@ version**. The packaged tables are CET exports, whose `Version` column uses CET'
 | Rows read (CET's `Version` column) | 2021 | 2022 | 2024 | 2026 | 2027 |
 
 (from each version's release date in RunParameters `AvoidedCostVersion`; the older versions 2018-2020 map to the 2017-2019 ACCs, which are not built in).
-The 2026 ACC is CET's Avoided Cost Version 2028, which has no rows in CET's tables yet. Its tables are read from the rows labeled Version 2027
+The 2026 ACC is CET's Avoided Cost Version 2028, which has no rows in the CET tables ReCET ships (copied from CET 25.1). Its tables are read from the rows labeled Version 2027
 (`AvoidedCostVersion` 5/25/2026), which CET added as a corrected Version 2026 for the 2024 ACC; in every packaged table they hold the same values as
 Version 2026. The discount rates, base year and
 `CO2Gas` (the RunParameters table) are the **run parameters**; a supplied run-parameters file replaces them for the PAs it lists. A built-in ACC uses its own tables, and a new
@@ -255,8 +255,7 @@ earlier ACC map, which followed the 2025 calendar, with `represents_year` = 2025
 
 **C4.2 Calendar alignment.** A profile is drawn on the weekdays of the year it represents (`represents_year`; when blank, **1991** for the legacy DEER profiles, whose names start
 `DEER:`, and 2009 for any other profile; 2018 for the TOU 8,760s). The DEER year was confirmed with the CEDARS team on 2026-12-08: 1 January 1991 is a Tuesday, so a
-DEER profile moves `d = -1` day on the 2024/2026 ACCs and `d = +1` on the 2020/2021/2022 ACCs (before 0.1.107 ReCET used 2009, `d = -3` and `-1`; CEDARS' 2028 quarterly
-table moves them `+2` days onto 2018, as if they started on a Saturday). An ACC's hourly avoided costs follow **one calendar's weekdays in every forecast year**: **2018** for the 2024 and 2026 ACCs (hour 1 is a Monday; the weekly
+DEER profile moves `d = -1` day on the 2024/2026 ACCs and `d = +1` on the 2020/2021/2022 ACCs (before 0.1.107 ReCET used 2009, `d = -3` and `-1`). An ACC's hourly avoided costs follow **one calendar's weekdays in every forecast year**: **2018** for the 2024 and 2026 ACCs (hour 1 is a Monday; the weekly
 low in distribution and transmission value falls on days 6-7 of every week of every year) and **2020** for the 2021 and 2022 ACCs (hour 1 is Wednesday 1 January
 2020), and **2025** for the 2020 ACC (hour 1 is Wednesday 1 January 2025; C3.6). The calendar year `A` is read from the ACC file's hour stamps (2018 when a supplied file has none). Every profile is rotated **once**, onto `A`, and the same
 aligned shape prices every year. With Monday = 0:
@@ -270,8 +269,9 @@ shape_y(i) = shape( (i + 24 * d) mod 8760 )                     i = 0 ... 8759, 
 Example: a 2025 profile (1 January a Wednesday) has `d = -2` on the 2024/2026 ACCs, so its 1 January lands on ACC day 3, a Wednesday; on the 2020/2021/2022 ACCs `d = 0`.
 The TOU 8,760s (2018) need no rotation on the 2024/2026 ACCs; on the 2020/2021/2022 ACCs they move `d = +2` days onto the 2025 or 2020 weekdays, so their weekdays line up and
 their holidays and season boundaries are two days off that calendar's. Leap years: an ACC year always has 8,760 hours (the last day of a leap year is dropped, so the 2020 calendar includes 29 February and ends on
-30 December); hour `i` is the same position in every year, and only weekdays are aligned. This is **not** CEDARS' rule: CEDARS aligns the profile to each
-forecast year's own 1 January weekday (although the ACC data do not follow those calendars) and rotates one day too far when the offset is negative. Gas is monthly and is not shifted.
+30 December); hour `i` is the same position in every year, and only weekdays are aligned. CEDARS' 2028 quarterly table (the 2026 ACC, as corrected in December 2026) follows this rule. CET's tables
+for the earlier ACCs do not: they align the profile to each forecast year's own 1 January weekday (although the ACC data do not follow those calendars) and rotate
+one day too far when the offset is negative. Gas is monthly and is not shifted.
 
 **C4.3 Gas monthly shape.** `AC_Gas_Impact_Profile` names a profile of 12 monthly shares summing to 1 (`Annual`, `Winter Only`, `Summer Only`, and the three `...-FuelSub-ToElec` versions ship with the package;
 a supplied profile with the same name replaces it). A gas measure whose profile name matches nothing is not priced (`GasPricingStatus = UNPRICED ...`).
@@ -283,6 +283,9 @@ the zones the profile has, with the **lowest total electric avoided cost over th
 total(z)    = SUM over every year y in the ACC file, SUM over hours i:  shape_z,aligned(i) * AC_TRC(PA, z, y, i)        $ per annual kWh, undiscounted
 System zone = the zone z with the lowest total(z); a tie goes to the first zone in the order 1, 2, 3A, 3B, 4 ... 16
 ```
+
+Only the ACC's own years count: years that a table carries forward past the ACC's last year (CEDARS' 2028 table repeats 2055 through 2071) are never
+part of the choice (Jake, 2026-12-09).
 
 `shape_z,aligned` is the profile's own shape for zone z aligned as in C4.2, and `AC_TRC(PA, z, ...)` is the TRC total avoided cost found by the rules of C3.1 (so SCE CZ5 and
 SDG&E CZ6/CZ8 are options, priced on their stand-in zones, and SCG's options are the zones its routing reaches). A zone the ACC cannot price is not an option. The TRC cost
@@ -875,9 +878,10 @@ repository, which runs each year on the 2024 ACC with its claim year as First Ye
 4. Electric `_SB` / `_SH` are priced on the real `SCT Base` / `SCT High` rows for every measure. For legacy DEER-named end uses CET's table holds TRC values in its SCT columns (so CET's SB = SH there).
 5. (Withdrawn 2026-10-23: `WeightedElecAlloc` is produced and follows CET's formula, C11.4. CalcCE's `_SB`/`_SH` mix-up in `BenPos` touches no exported column.)
 6. Unallocated statewide rows use `PA = SCE` for discounting, as CET did in the real runs; the effect is nil when every cost falls in the First Year.
-7. Every electric measure is priced from an 8,760 with the 2018 calendar alignment of C4.2 (2026-10-02). CET instead prices TOU end uses from CEDARS' TOU calculators (Gen at
-   full-year period means; T&D on kW with a duplicate /1000, about 1,000 times too small) and shifts other profiles to each forecast year's weekdays with a one-day error on
-   negative offsets; it prices SCG from its own quarterly table.
+7. Every electric measure is priced from an 8,760 with the 2018 calendar alignment of C4.2 (2026-10-02). On the ACCs before the 2026 ACC, CET instead prices TOU end uses
+   from CEDARS' TOU calculators (Gen at full-year period means; T&D on kW with a duplicate /1000, about 1,000 times too small) and shifts other profiles to each forecast
+   year's weekdays with a one-day error on negative offsets; it prices SCG from its own quarterly table. CEDARS' corrected 2028 table (the 2026 ACC) is built the way ReCET
+   prices: TOU end uses from the same 8,760s, the C4.2 alignment (legacy DEER profiles on 1991) and the SCG routing of C3.1.
 8. **TOU societal (`_SB` / `_SH`) electric values** are priced like every other end use, on the ACC's own `SCT Base` / `SCT High` rows. ReCET follows each ACC model exactly
    as adopted, and the adopted 2024 ACC turns the cap-and-trade carbon component off and the air quality adder on for the SCT. CET's TOU societal values add the cap-and-trade
    component back (about $21/MWh, 13% of the price), because the ACC's own CET export macro switches every component on before it writes the generation values; they also carry
@@ -905,13 +909,17 @@ repository, which runs each year on the 2024 ACC with its claim year as First Ye
 
 * **Unpriced measures.** An electric measure with no supplied profile and no library profile is reported `UNPRICED` and its benefit is 0. Gas measures with a blank or unknown profile name are unpriced the same way (CET also prices those at 0).
 * Only the four IOUs are valid `IOU_AC_Territory` values.
-* SCG electric is priced on the SCG routing of C3.1: one utility's whole bundle per zone, SCE unless SCE has no data for the zone (then PG&E). This matches CEDARS'
-  DEER-path SCG values in zones 4, 5 (PG&E) and 13 (SCE); CEDARS' own SCG hourly files instead pair SCE generation with PG&E T&D in zones 4, 5 and 13, so ReCET
-  differs from them there. CET's quarterly SCG table is not used.
-* Not validated against CET, because the real runs contain none: **`WaterEnergyCost`** and second-baseline water, the **2020, 2021, 2022 and 2026 ACCs** (no hourly run has been compared with a CET run on them),
+* SCG electric is priced on the SCG routing of C3.1: one utility's whole bundle per zone, SCE unless SCE has no data for the zone (then PG&E). CEDARS' 2028 table (the 2026 ACC)
+  routes SCG the same way. For the earlier ACCs this matches CEDARS' DEER-path SCG values in zones 4, 5 (PG&E) and 13 (SCE); CEDARS' SCG hourly files for those ACCs
+  instead pair SCE generation with PG&E T&D in zones 4, 5 and 13, so ReCET differs from them there. CET's quarterly SCG table is not used.
+* Not validated against CET, because the real runs contain none: **`WaterEnergyCost`** and second-baseline water, the **2020, 2021 and 2022 ACCs** (no hourly run has been compared with a CET run on them),
   statewide allocation of program costs, the Participant Cost Test (CET has none), already-scaled and load-shifting profiles (C4.5) and ACC versions per measure (C3.5).
   Market effects at 5% match CET jobs 121842 / 121841 on participant costs and bill impacts.
   These paths are covered by the hand-computed tests in `tests`.
+* **The 2026 ACC** was checked against CEDARS' production CET (Avoided Cost Version 2028) after CEDARS corrected its 2028 tables in December 2026, with jobs
+  covering every series of its electric table and every gas profile: electric benefits agree with CEDARS' quarterly table (nearly all to 1e-6 per kWh, the rest to 1e-4), and ReCET's pricing
+  reproduces that table (the System zone choices, C4.4, included); gas benefits agree exactly. Two differences remain, both CEDARS': its electric bill impacts read
+  the retail rate of two years after each bill year (about 6% high), and it reports no electric NOx or PM10 (item 13).
 * The gas ACCs are extracted from E3's workbooks, not taken from CET. The project notes record an unexplained 0.7-2.9% gap between the workbook's gas Commodity and CET's own gas-table export; it does not show in the real runs, where `GasBen` agrees to 4 decimals.
 * Emissions beyond the last ACC year are not counted (C14.1). Electric NOx/PM10 come from the ACC's hourly rates (C14.1a, a deliberate difference from CET); on an ACC
   file without them, from the Emissions table (CET's), which covers only part of the keys.

@@ -3,6 +3,14 @@
 ReCET's releases, newest first. Each entry says what changed, why, and how it was checked; the version is `recet/__init__.py`'s `__version__`.
 Releases before 0.1.31 are not recorded here.
 
+- 0.1.112 (2026-12-13, Jake): documentation only, no change to any run or output. CEDARS corrected its 2028 avoided cost tables (the 2026 ACC) in December
+  2026, and the docs now say where CEDARS does what ReCET does. Removed: CEDARS' 2028 table rotating legacy DEER profiles +2 days (it now uses 1991, C4.2,
+  and the `real_impact_profiles` notes). Narrowed to the ACCs before the 2026 ACC: CET's per-forecast-year weekday shift with its one-day error (C4.2,
+  deliberate difference 7, `cedars_shift_for_year`), its TOU calculators and its SCG quarterly table (difference 7), and CEDARS' mixed SCG hourly files
+  (Limitations); the 2028 table is built from the same 8,760s, alignment and SCG routing as ReCET. The 2026 ACC leaves the "not validated against CET"
+  list: a new Limitations entry records the check against CEDARS' production CET (electric and gas benefits agree; CEDARS' electric bill impacts read
+  the rate of two years later and it reports no electric NOx / PM10, both still CEDARS'). C4.4 now says copied years past the ACC's last year never
+  count toward the System zone. The "no Version 2028 rows" note says it means the CET tables ReCET ships.
 - 0.1.111 (2026-12-13, Jake): blank and example templates, and clearer profile names. Every template now comes blank, with its header rows only (the
   workbook's Measure and ProgramCost sheets lose their yellow example row, its RunParameters sheet and the run-parameters file their built-in rows;
   `sw-factors` and `programs` keep the built-in table, to edit), or, with `--example` (`write_template(..., example=True)`), with an example job in it:
