@@ -92,6 +92,7 @@ REFUSED = [
     ("sw_factors_file", "supplied statewide allocation factors"), ("sw_factors_replace", "a supplied statewide factor table"),
     ("allocate_statewide", "statewide allocation"),
     ("components", "ACC components"), ("portfolio_8760", "the combined 8,760 profile"),
+    ("portfolio_gas_monthly", "the combined monthly gas profile"),
     ("compare_with", "a comparison with another ACC"), ("cet_outputs", "a comparison with a CET outputs file"),
     ("filing_validation", "CEDARS filing checks (a filing accepts only ReCET's current release)"),
     ("price_what_passes", "leaving out the records with a format problem (CET stops on any)"),
@@ -105,7 +106,7 @@ def problems(cfg) -> list[str]:
     rel = release_of(cfg.engine)
     if rel is None:
         return []
-    out = [f"the {rel.label} cannot use {what}" for fld, what in REFUSED if getattr(cfg, fld, None)]
+    out = [f"the {rel.label} cannot use {what}" for fld, what in REFUSED if getattr(cfg, fld, None) not in (None, False, "", "none", 0, [])]
     try:
         cet_version(rel, cfg.acc_version)
     except ValueError as exc:
@@ -246,8 +247,6 @@ def run_job(cfg, log=print):
             note = f"{what} cannot be turned off on the {rel.label}: it writes what the release writes"
             result.notes.append(note)
             log(f"note: {note}")
-    if cfg.acc_purpose:
-        result.notes.append("the ACC-for-program-year check is a ReCET check and was not run on this engine")
 
     log("\n== loading ==")
     progress.plan(False, cfg.output_format, True, True, False)
@@ -310,7 +309,7 @@ def run_job(cfg, log=print):
              for name in TABLES.values()} if not whole else {}
     writer = outputs.TableWriter(run_dir / f"measure_level_{tag}", cfg.output_format, job.rows, cfg.parquet_row_group, keep_parquet=True, excel=excel,
                                  select=cfg.output_template or None)
-    summary_parts = outputs.SummaryParts(cfg.apply_exclude_from_ce)
+    summary_parts = outputs.SummaryParts()
     km_parts, result_sums, result_columns = [], [], None
     priced = 0
     frame = None
@@ -347,7 +346,7 @@ def run_job(cfg, log=print):
     result.files["measure_level"] = writer.close(lambda j, c: progress.report("file", progress.file_share(j, c, writer.fmt), 1))
     result.frame = frame
     jobs.write_template_files(cfg, writer, key_metrics.sums(frame) if whole else key_metrics.combine(km_parts), run_dir, tag, excel, result, log)
-    summary = outputs.summarize(frame, cfg.apply_exclude_from_ce) if whole else summary_parts.result()
+    summary = outputs.summarize(frame) if whole else summary_parts.result()
     result.files["portfolio_summary"] = outputs.write_table(summary, run_dir / f"portfolio_summary_{tag}", cfg.output_format, excel)
     result.totals = {k: float(v) for k, v in summary.iloc[0].items() if isinstance(v, (int, float)) and k != "measures"}
 

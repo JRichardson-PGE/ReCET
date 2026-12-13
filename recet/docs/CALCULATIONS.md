@@ -821,21 +821,34 @@ SUM_c ElecValue_<c> = ElecBen - ElecSupplyCost        SUM_c GasValue_<c> = GasBe
 `behind_meter_methane` is zero for a measure that does not include it (C3.2). The components are reported *before* the benefit / supply-cost split, so they always add up.
 `components_summary_*` totals each `ElecValue_*` / `GasValue_*` over the portfolio with its share of the fuel total and a check row (total minus the sum of components).
 
-**C16.2 "Produce combined 8760 electric load profile".** For each requested calendar year `Y`, the net kWh the portfolio delivers in each hour. With no
-years requested (`profile_years` blank) the years are every calendar year from the earliest `start` to the last year before the latest `end`
-of a measure with net kWh (`profile8760.covered_years`; in a run in parts, each part's years, joined with every year between), the First Year if there is none:
+**C16.2 Combined 8,760 electric profile** (`portfolio_8760`: `kwh` or `costs`; Jake, 2026-12-13). One row per calendar year `Y`, hour `i` and PA (the
+measures' `IOU_AC_Territory`), for every year some measure of the PA is in service; no climate zone, no total rows. Each measure is spread over its life as the
+electric benefit prices it (C5): quarter by quarter from its claim quarter, so a measure claimed in Q3 has no hours in the first half of its first year.
 
 ```text
-kWh(i, Y) = SUM over measures m of  weight_m(Y) * shape_m,Y(i)
-weight_m(Y) = overlap( [Y, Y+1), 1st-baseline period ) * S1e + overlap( [Y, Y+1), 2nd-baseline period ) * S2e
-   start = Y0 + (q0 - 1)/4     end = start + EUL     1st-baseline period = [start, start + RUL) (or [start, end) if RUL = 0 or RUL >= EUL)     2nd = [start + RUL, end)     overlap in years
+Net_kWh(Y, i, PA)    = SUM over the PA's measures m of  w_m(q) * Q_m(q) * shape_m(i)          q = the ACC quarter of Y that holds hour i (C2)
+Gross_kWh(Y, i, PA)  = the same on Qg_m(q) = Q_m(q) / (NTGRkWh + MEBens)                      (0 where NTGRkWh = 0)
+Net_ElecBen          = SUM over the PA's measures with ElecSupplyCost = 0 of  w_m(q) * Q_m(q) * shape_m(i) * acc_TRC(y*(Y), i)
+Net_ElecSupplyCost   = - SUM over the PA's measures with ElecSupplyCost > 0 of  the same
+Net_ElecValue_<c>    = SUM over the PA's measures of  w_m(q) * Q_m(q) * shape_m(i) * acc_c(y*(Y), i)       (with components; signed)
 ```
 
-`S1e`, `S2e` are `AC_Net_kWh_ScaledProfile_*_Baseline` (net, with IR and RR, without market effects). Each measure's 8,760 profile (supplied or library) is aligned to the ACC's weekdays (C4.2), and the `datetime` column labels the hours on the ACC's calendar (2018 or 2020); a measure with no shape is left out and listed in `portfolio_8760_unshaped_*`. Positive = savings, negative = added load. `net_kwh_<Y>` sums all IOUs, `net_kwh_<Y>_<PA>` by
-territory and `net_kwh_<Y>_CZ<zone>` by climate zone; `portfolio_8760_peaks_*` gives each one's peak savings hour, largest added load and kWh in the
-portfolio's peak hour (OUTPUT_FIELDS 2.4b).
+`w_m(q)` is the quarter's weight (1, or the fraction of the last quarter of a fractional EUL, C2.3), `Q_m(q)` the baseline-phased quantity the benefit is
+priced on (C5: `AC_Net_kWh_ScaledProfile_*_Baseline` times `(NTGRkWh + MEBens) / NTGRkWh`, so net includes market effects), `shape_m` the measure's 8,760
+profile aligned to the ACC's weekdays (C4.2; a separate 2nd-baseline profile for its 2nd-baseline quarters), `y*(Y)` the nearest ACC year (C5). The
+dollars are the TRC avoided costs, undiscounted (dollars of year `Y`), split by the measure's own split (C6): a fuel-substitution measure whose lifetime
+value is negative has every hour under supply cost. So, discounted quarter by quarter to the First Year (C2.5), the net dollars add up to the portfolio's
+`ElecBen` and `ElecSupplyCost` exactly (`tests/test_portfolio_profiles.py`). The file is always CSV. A measure with no shape is listed in
+`portfolio_8760_unshaped_*`; `portfolio_8760_peaks_*` gives each year's peak savings hour, largest added load and kWh in the portfolio's peak hour, for the
+portfolio and each PA (OUTPUT_FIELDS 2.4b). Until 0.1.115 the file had one column per chosen year (`net_kwh_<Y>`, by PA and climate zone), spread each year's
+kWh over the whole year without market effects.
 
-**C16.3 Portfolio summary.** `portfolio_summary_*` has one row for all measures, one per `IOU_AC_Territory`, one per `CreditedPA`, one per program segment (`Prg_ProgramSegment`, from the program metadata) and one per program year (`Used_Year`), with the sum of each of: `ElecBen`, `GasBen`, `WaterEnergyBen`, `OtherBen`, `ElecSupplyCost`, `GasSupplyCost`,
+**C16.2b Combined monthly gas profile** (`portfolio_gas_monthly`: `therms` or `costs`). The same by year, month and PA for the gas benefit (C7): the quarter's
+months of the measure's monthly gas profile, `AC_Net_Therms_*_Baseline` phased by the RUL times `(NTGRTherm + MEBens) / NTGRTherm` (gross without NTG or
+market effects), priced on the TRC gas avoided costs of the year (clamped to the gas ACC's years), undiscounted, split by the measure's own split, with each gas
+component when components are priced. Discounted, the dollars add up to `GasBen` and `GasSupplyCost`. Written in the run's format.
+
+**C16.3 Portfolio summary.** `portfolio_summary_*` has one row for all measures, one for all measures except the programs flagged `Exclude_From_CE`, one for those programs alone (always, since 0.1.115), then one per `IOU_AC_Territory`, one per `CreditedPA`, one per program segment (`Prg_ProgramSegment`, from the program metadata) and one per program year (`Used_Year`), with the sum of each of: `ElecBen`, `GasBen`, `WaterEnergyBen`, `OtherBen`, `ElecSupplyCost`, `GasSupplyCost`,
 `WaterEnergyCost`, `TotalSystemBenefit`, `TRCBen`, `PACBen`, `RIMBen`, `SCBBen`, `SCHBen`, `TRCCost`, `PACCost`, `RIMCost`, `SCBCost`, `SCHCost`, `TRCCostNoAdmin`, `PACCostNoAdmin`, `WeightedProgramCost`, `LifecycleBillReducElec`, `LifecycleBillReducGas`, `PCTBen`, `PCTCost`, `FirstYearNetElecCO2`, `FirstYearNetGasCO2`, and portfolio ratios on CET's receipt definition (plus `PCT_ratio = sum(PCTBen) / sum(PCTCost)`):
 
 ```text

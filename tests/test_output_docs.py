@@ -24,13 +24,19 @@ def runs(tmp_path_factory):
     for key in "AB":
         base = de.run_example_result(tmp_path_factory.mktemp(f"ex{key}"), key)
         comp = de.run_example_result(tmp_path_factory.mktemp(f"ex{key}c"), key, components=True)
-        prof = de.run_example_result(tmp_path_factory.mktemp(f"ex{key}p"), key, portfolio_8760=True, profile_years=[2028, 2029, 2030])
+        prof = de.run_example_result(tmp_path_factory.mktemp(f"ex{key}p"), key, portfolio_8760="costs", portfolio_gas_monthly="costs")
         out[key] = {"frame": base.frame.iloc[0], "summary": outputs.summarize(base.frame).iloc[0], "components": comp.frame.iloc[0],
-                    "profile": pd.read_csv(prof.files["portfolio_8760"]).iloc[0]}
+                    "profile": _first_hour(pd.read_csv(prof.files["portfolio_8760"]), 2029),
+                    "gas_profile": _first_hour(pd.read_csv(prof.files["portfolio_gas_monthly"]), 2029)}
     return out
 
 
 # ------------------------------------------------------------------------------------------------------------------------------------ Example and Check lines
+def _first_hour(table: pd.DataFrame, year: int) -> pd.Series:
+    """The profile's first row of `year` (hour 1, or January): every Example quotes it."""
+    return table[table["Year"] == year].iloc[0]
+
+
 def _bullets(doc: str) -> list[str]:
     """Every '- ' bullet of the document as one line (continuation lines indented under it are joined)."""
     out: list[str] = []
@@ -80,7 +86,7 @@ def test_every_example_line_gives_what_a_run_gives(runs):
         r = RESULT.match(rest)
         assert r, f"an Example line without a bold result: {line[:120]}"
         run = runs[key]
-        source = next((run[k] for k in ("frame", "summary", "components", "profile") if name in run[k].index), None)
+        source = next((run[k] for k in ("frame", "summary", "components", "profile", "gas_profile") if name in run[k].index), None)
         assert source is not None, f"Example {key}: `{name}` is not a column of the run, its summary, its components or its profile: {line[:100]}"
         actual, printed = source[name], r["val"].strip()
         try:

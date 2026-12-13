@@ -275,7 +275,7 @@ def test_the_receipt_names_the_cost_test_set(job, tmp_path):
     (tmp_path / "job.json").write_text(json.dumps(spec))
     assert worker.run(str(tmp_path / "job.json"), log=lambda s: None) == (2, None)            # the pinned hash differs
     spec["inputs"]["cost_tests"]["sha256"] = _sha(f)
-    spec["settings"]["acc_purpose"] = "claims"
+    spec["settings"]["filing_validation"] = "claims"
     (tmp_path / "job.json").write_text(json.dumps(spec))
     assert worker.run(str(tmp_path / "job.json"), log=lambda s: None) == (2, None)            # a filing run takes a built-in set only
 

@@ -3,6 +3,23 @@
 ReCET's releases, newest first. Each entry says what changed, why, and how it was checked; the version is `recet/__init__.py`'s `__version__`.
 Releases before 0.1.31 are not recorded here.
 
+- 0.1.115 (2026-12-13, Jake): combined portfolio profiles by PA, a combined monthly gas profile, an always-split summary and a simpler ACC check,
+  for the CEDARS platform's simpler New run. No measure-level value changes. (1) The combined 8,760 electric profile (`portfolio_8760`, C16.2) is now
+  a choice, `none`, `kwh` or `costs` (`--portfolio-8760 [kwh|costs]`; `True` still means `kwh`): one row per year, hour of the year and PA over every
+  year the measures deliver savings (the `profile_years` setting has no effect any more), with net and gross kWh and, for `costs`, net and gross
+  `ElecBen` and `ElecSupplyCost` on the TRC rows, undiscounted, split between benefit and supply cost as each measure is, and one column per ACC
+  component when components are priced. Each measure's hours follow its quarters exactly (its first and last quarters, market effects in Net,
+  a 2nd baseline's shape after the switch), so discounting the profile's dollars gives the measure-level `ElecBen` / `ElecSupplyCost` back. No
+  climate-zone columns and no total rows. Always CSV, zipped for a csv.zip run (an hourly file for many years can pass Excel's row limit).
+  (2) New: a combined monthly gas profile (`portfolio_gas_monthly`, `gas_monthly_profile.py`, C16.2b, `--portfolio-gas-monthly [therms|costs]`):
+  one row per year, month and PA, net and gross therms and, for `costs`, `GasBen` and `GasSupplyCost`, in the run's output format. (3) The portfolio
+  summary always has the rows `portfolio`, `without excluded` (all measures except Exclude_From_CE programs) and `excluded`; the
+  `apply_exclude_from_ce` setting has no effect. (4) "Priced for" (`acc_purpose`) is retired (accepted, no effect): the ACC check now flags every
+  record whose own `ACCVersion` is not the run's ACC (`acc_not_the_runs`, `run_settings.json` `acc_check`, OUTPUT_FIELDS 2.9b); it never stops a run.
+  The window and the web New run take the two profile choices as drop-downs; the replica engines refuse the gas profile as they do the 8,760.
+  Checked by tests/test_portfolio_profiles.py (the discounted profiles equal ElecBen, ElecSupplyCost, GasBen and GasSupplyCost of the documented
+  examples; parts equal the whole job) and the updated summary, ACC check and documentation tests; the regression fixtures' portfolio summaries
+  are updated for the two added rows (no other table changed).
 - 0.1.114 (2026-12-13, Jake): retail rates per ACC. (1) The 2026 ACC's bill impacts now use CET's Version 2028 retail rates, which CEDARS published
   with the 2026 ACC in December 2026 (electric and gas rates and both sector mappings, added to `data/cet_tables/rate_schedule_*.parquet`); before, they used
   the Version 2027 rows, a copy of the 2024 ACC's. Against those, the 2028 electric rates differ by -8.9% to +3.9% and the gas rates by -17% to +62%. The other CET

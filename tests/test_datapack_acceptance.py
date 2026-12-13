@@ -71,10 +71,9 @@ def test_a_draft_acc_prices_analysis_runs_labelled_draft(tmp_path, folder):
     assert settings["acc"]["draft"] is True and settings["acc"]["label"].endswith("(draft)")
 
 
-@pytest.mark.parametrize("option", [{"filing_validation": "claims"}, {"acc_purpose": "claims"}])
-def test_a_draft_acc_is_refused_for_a_filing(tmp_path, folder, option):
+def test_a_draft_acc_is_refused_for_a_filing(tmp_path, folder):
     with pytest.raises(ValueError, match="DRAFT ACC"):
-        run_job(_cfg(tmp_path, folder, **option), log=lambda s: None)
+        run_job(_cfg(tmp_path, folder, filing_validation="claims"), log=lambda s: None)
 
 
 def test_a_supplied_acc_marked_draft(tmp_path, folder):

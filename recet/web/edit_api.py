@@ -35,7 +35,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
-from .. import editor
+from .. import editor, gas_monthly_profile, profile8760
 
 TABLES = ("Measure", "ProgramCost")
 MAX_DRAFTS_PER_USER = 50
@@ -160,7 +160,7 @@ def _parse_tables(body: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
 # ------------------------------------------------------------------------------------------------------------------------- run support
 # RunConfig fields of the supplied files a run can carry over to a rerun (the New run page's optional uploads)
 CARRY_FIELDS = ("profiles_8760_file", "profiles_gas_file", "run_parameters_file", "sw_factors_file", "programs_file", "rates_file", "cet_outputs")
-SETTING_FLAGS = ("components", "portfolio_8760", "allocate_statewide", "apply_exclude_from_ce", "preflight_only", "include_societal", "emissions")
+SETTING_FLAGS = ("components", "allocate_statewide", "preflight_only", "include_societal", "emissions")
 
 
 def load_rerun(ctx, draft_id: str) -> dict | None:
@@ -180,7 +180,8 @@ def _run_settings(cfg: dict, label: str, suffix: str = "edited") -> dict:
            "base_year": str(cfg.get("base_year") or ""), "market_effects": "0.05" if float(cfg.get("market_effects") or 0) > 0 else "0",
            "output_format": {"csv.zip": "csv"}.get(str(cfg.get("output_format") or "csv"), str(cfg.get("output_format") or "csv")),
            "label": (f"{label} ({suffix})" if label else "")[:120],
-           "profile_years": " ".join(str(y) for y in cfg.get("profile_years") or []),
+           "portfolio_8760": profile8760.mode_of(cfg.get("portfolio_8760")),
+           "portfolio_gas_monthly": gas_monthly_profile.mode_of(cfg.get("portfolio_gas_monthly")),
            "filing_validation": str(cfg.get("filing_validation") or ""), "filing_year": str(cfg.get("filing_year") or "")}
     for f in SETTING_FLAGS:
         if cfg.get(f):
@@ -496,8 +497,7 @@ def register(app, ctx) -> None:
         if acc not in s.acc_versions:
             return JSONResponse({"error": "Choose an ACC version."}, status_code=400)
         settings = (load_rerun(ctx, draft_id) or {}).get("settings", {})
-        cfg: dict = {"acc_version": acc, "preflight_only": True, "allocate_statewide": bool(body.get("allocate_statewide")),
-                     "apply_exclude_from_ce": bool(settings.get("apply_exclude_from_ce"))}
+        cfg: dict = {"acc_version": acc, "preflight_only": True, "allocate_statewide": bool(body.get("allocate_statewide"))}
         by = str(settings.get("base_year") or "")
         if by.isdigit():
             cfg["base_year"] = int(by)

@@ -167,7 +167,7 @@ def test_bad_options_are_refused(web, tmp_path):
     c = _login(app, "g@example.com")
     files = {"job_zip": _job(make_measure_csv(tmp_path / "Measure.csv").read_bytes())}
     for bad in ({"acc_version": "2021"}, {"market_effects": "0.5"}, {"compare_with": "2026"}, {"filing_validation": "monthly"}, {"filing_year": "28"},
-                {"acc_purpose": "no-such-filing"}):
+                {"portfolio_8760": "hourly"}, {"portfolio_gas_monthly": "kwh"}):
         data = {"csrf": _csrf(c), "acc_version": "2026", "input_mode": "files", **bad}
         assert c.post(f"{P}/runs", data=data, files=files).status_code == 400
     r = c.post(f"{P}/runs", data={"csrf": _csrf(c), "acc_version": "2026", "input_mode": "files"},
@@ -187,17 +187,20 @@ def test_a_run_can_apply_cedars_filing_checks(web, tmp_path):
     assert plain.get("filing_validation", "") == "" and plain.get("filing_year") is None
 
 
-def test_a_run_says_what_it_is_priced_for(web, tmp_path):
-    """'Priced for' (any filing, Quarterly Claims, or one budget filing) is a run option, shown in the settings line."""
+def test_a_run_takes_the_two_combined_profiles(web, tmp_path):
+    """Jake, 2026-12-13: the combined 8,760 and the monthly gas profile are one list each (none, kWh / therms, or with avoided costs); Priced for, the
+    profile years and the Exclude_From_CE option are gone."""
     from recet.web import app as web_app
     app, ctx = web
     _user(ctx, "pf@example.com")
     c = _login(app, "pf@example.com")
     page = c.get(f"{P}/runs/new").text
-    assert 'name="acc_purpose"' in page and 'value="true-up-advice-letter-september-2027"' in page
-    cfg = json.loads((ctx.runner.folder(_start_run(c, tmp_path, acc_purpose="claims")) / "config.json").read_text())
-    assert cfg["acc_purpose"] == "claims"
-    assert "priced for Quarterly Claims" in web_app.settings_summary(cfg)
+    assert 'name="portfolio_8760"' in page and 'name="portfolio_gas_monthly"' in page and "for kWh and Avoided Costs for All years" in page
+    assert 'name="acc_purpose"' not in page and 'name="profile_years"' not in page and 'name="apply_exclude_from_ce"' not in page
+    cfg = json.loads((ctx.runner.folder(_start_run(c, tmp_path, portfolio_8760="costs", portfolio_gas_monthly="therms")) / "config.json").read_text())
+    assert cfg["portfolio_8760"] == "costs" and cfg["portfolio_gas_monthly"] == "therms"
+    words = web_app.settings_summary(cfg)
+    assert "combined 8,760 profile with avoided costs" in words and "combined monthly gas profile" in words
 
 
 def test_a_run_from_upload_to_results(web, tmp_path):

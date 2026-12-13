@@ -213,37 +213,40 @@ def summary_totals(cset=None) -> list[str]:
 
 
 def summarize(frame: pd.DataFrame, apply_exclude_from_ce: bool = False, cset=None) -> pd.DataFrame:
-    """Portfolio totals and ratios, overall and by IOU territory (PA), by credited PA, by program segment and by program year (the claim year).
-    With `apply_exclude_from_ce`, measures of programs
-    whose Exclude_From_CE flag is true are left out of every row and shown in one last row of their own (group `excluded`). The tests are those of the
-    run's cost-test set `cset` (None = the newest published EE set)."""
+    """Portfolio totals and ratios: all measures, all measures except the programs flagged Exclude_From_CE, those programs on their own (Jake, 2026-12-13:
+    always, so the setting that chose one or the other is gone; `apply_exclude_from_ce` is accepted and ignored), then by IOU territory (PA), by credited
+    PA, by program segment and by program year (the claim year), over all measures. A table without the flag has no measure in the excluded row. The tests
+    are those of the run's cost-test set `cset` (None = the newest published EE set)."""
     cset = _cset(cset)
 
     def block(g: pd.DataFrame, label: str, group: str) -> dict:
         return _summary_row(g, label, group, len(g), cset)
-    excluded = None
-    if apply_exclude_from_ce and EXCLUDE_FLAG in frame:
-        from . import programs
-        flag = programs.is_true(frame[EXCLUDE_FLAG]).to_numpy()
-        excluded, frame = frame[flag], frame[~flag]
-    rows = [block(frame, "all measures", "portfolio")]
+    flag = _excluded(frame)
+    rows = [block(frame, "all measures", "portfolio"), block(frame[~flag], SummaryParts.WITHOUT[1], SummaryParts.WITHOUT[0]),
+            block(frame[flag], SummaryParts.EXCLUDED[1], SummaryParts.EXCLUDED[0])]
     for col, group in SummaryParts.GROUPS:
         if col in frame and not (col != "IOU_AC_Territory" and (frame[col].astype(str) == "").all()):
             for key, g in frame.groupby(frame[col].astype(str).replace("", "(blank)"), sort=True):
                 rows.append(block(g, str(key), group))
-    if excluded is not None:
-        rows.append(block(excluded, "Exclude_From_CE programs (left out of the rows above)", "excluded"))
     return pd.DataFrame(rows)
+
+
+def _excluded(frame: pd.DataFrame) -> np.ndarray:
+    """Which rows belong to programs flagged Exclude_From_CE (none when the table has no flag)."""
+    if EXCLUDE_FLAG not in frame:
+        return np.zeros(len(frame), dtype=bool)
+    from . import programs
+    return programs.is_true(frame[EXCLUDE_FLAG]).to_numpy()
 
 
 class SummaryParts:
     """summarize() over a table that arrives in parts (a chunked run): each part is reduced to per-group sums as it comes, so the whole table is never held.
     `result()` gives the rows summarize(whole table) gives, to rounding (the sums are taken in a different order)."""
     GROUPS = (("IOU_AC_Territory", "IOU territory (PA)"), ("CreditedPA", "credited PA"), ("Prg_ProgramSegment", "program segment"), ("Used_Year", "program year"))
-    EXCLUDED = ("excluded", "Exclude_From_CE programs (left out of the rows above)")
+    WITHOUT = ("without excluded", "all measures except Exclude_From_CE programs")
+    EXCLUDED = ("excluded", "Exclude_From_CE programs")
 
-    def __init__(self, apply_exclude_from_ce: bool = False, cset=None):
-        self.apply_exclude = apply_exclude_from_ce
+    def __init__(self, apply_exclude_from_ce: bool = False, cset=None):     # apply_exclude_from_ce: accepted and ignored (summarize)
         self.cset = _cset(cset)
         self.sums: dict[tuple[str, str], pd.DataFrame] = {}      # (group, key) -> one row of column sums (NaN where the column was NaN throughout)
         self.counts: dict[tuple[str, str], int] = {}
@@ -260,13 +263,14 @@ class SummaryParts:
     def add(self, frame: pd.DataFrame) -> None:
         if self.cols is None:
             self.cols = [c for c in frame.columns if c in summary_input_columns(self.cset)]
-        excluded = None
-        if self.apply_exclude and EXCLUDE_FLAG in frame:
-            from . import programs
-            flag = programs.is_true(frame[EXCLUDE_FLAG]).to_numpy()
-            excluded, frame = frame[flag], frame[~flag]
+        flag = _excluded(frame)
         x = frame[self.cols].astype(float)                       # the summed columns once; each grouping is one vectorised groupby (it looped over the groups)
         self._add(("portfolio", "all measures"), x.sum(min_count=1), len(x))
+        for key, rows in ((self.WITHOUT, ~flag), (self.EXCLUDED, flag)):
+            if rows.any():
+                self._add(key, x[rows].sum(min_count=1), int(rows.sum()))
+            else:
+                self.counts.setdefault(key, 0)
         for col, group in self.GROUPS:
             self.present.setdefault(col, col in frame)
             if col in frame:
@@ -277,21 +281,15 @@ class SummaryParts:
                 counts = pd.Series(k).value_counts(sort=False)
                 for key in sums.index:
                     self._add((group, str(key)), sums.loc[key].to_numpy(), int(counts[key]))
-        if excluded is not None and len(excluded):
-            self._add(self.EXCLUDED, excluded[self.cols].astype(float).sum(min_count=1), len(excluded))
-        elif excluded is not None:
-            self.counts.setdefault(self.EXCLUDED, 0)
 
     def result(self) -> pd.DataFrame:
         def block(key):
             g = self.sums.get(key, pd.DataFrame(columns=self.cols or []))
             return _summary_row(g, key[1], key[0], self.counts[key], self.cset)
-        rows = [block(("portfolio", "all measures"))]
+        rows = [block(("portfolio", "all measures")), block(self.WITHOUT), block(self.EXCLUDED)]
         for col, group in self.GROUPS:
             if self.present.get(col) and (col == "IOU_AC_Territory" or self.nonblank.get(col)):
                 rows += [block(k) for k in sorted(k for k in self.sums if k[0] == group)]
-        if self.EXCLUDED in self.counts:
-            rows.append(block(self.EXCLUDED))
         return pd.DataFrame(rows)
 
 

@@ -137,8 +137,8 @@ no gas or no electricity); the log notes rows that do not. The weighted factors 
 Optional. The built-in table is CEDARS' Programs list (download of 2026-10-03, 1,416 programs, without the `ProgramManager` column); the template is that whole table. A
 supplied row whose `PrgID` is in it replaces the row; any other row is added. Only `PA` and `PrgID` are required. Each measure gets its program's row as `Prg_` columns
 (matched on the `PrgID` as priced, so with **Allocate statewide programs** each IOU's share gets its own `<IOU>_SW_...` row), the summary gains one row per
-`ProgramSegment`, the preflight reports unknown programs, claims outside the program's years, closed programs and PA differences, and **Leave Exclude_From_CE programs out of the
-portfolio summary** uses the `Exclude_From_CE` flag. No priced value changes. Columns: [INPUT_FIELDS.md](INPUT_FIELDS.md) section 4.8.
+`ProgramSegment`, the preflight reports unknown programs, claims outside the program's years, closed programs and PA differences, and the portfolio summary's
+`without excluded` and `excluded` rows use the `Exclude_From_CE` flag. No priced value changes. Columns: [INPUT_FIELDS.md](INPUT_FIELDS.md) section 4.8.
 
 ## 7b. Retail rates
 

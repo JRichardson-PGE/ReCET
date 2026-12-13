@@ -212,7 +212,7 @@ def test_every_gui_control_is_described_in_the_user_guide():
             "Reference data folder (the large ACC and profile files)"}
     missing = sorted(l for l in labels if norm(l) not in {norm(x) for x in skip} and norm(l) not in guide and norm(l).lstrip("1234. ") not in guide)
     assert not missing, f"GUI controls the user guide does not mention: {missing}"
-    for control in ("Save as default", "Stop", "Open results folder", "Template", "Reference data folder", "Run against", "First Year", "Year(s)", "Compare with",
+    for control in ("Save as default", "Stop", "Open results folder", "Template", "Reference data folder", "Run against", "First Year", "Combined 8,760 electric profile", "Combined monthly gas profile", "Compare with",
                     "Output format", "Run name", "Output folder"):
         assert control in guide, control
 

@@ -27,9 +27,8 @@ Open **New run**.
    evaluation and history. **Which ACCs each engine has** lists them; a replica takes none of the options below except First Year, Market effects, the
    Societal Cost Tests switch, Emissions and the output choices. The run page and the comparison name each run's engine. The **ACC version** is named by the year E3 released the calculator ("2026 ACC"); the 2020, 2021 and 2022 ACCs are TRC only. **Which ACC
    applies to my filing?** below it is a short table, one row per ACC: the budget filings priced on it and the program years whose claims use it (the ACC
-   of the year's final budget filing); ACCs not yet in ReCET are dimmed. **Priced for** says what the run is for (any filing, Quarterly Claims, or one
-   budget filing): records priced on an ACC that does not normally apply to their program year are flagged (in the input check and on the run
-   page), never stopped. **Cost tests** is the cost-test definition set the tests are priced on ([Cost tests as configuration](COST_TESTS.md)): blank
+   of the year's final budget filing); ACCs not yet in ReCET are dimmed. Records whose own `ACCVersion` names an ACC other than the run's are
+   flagged (in the input check and on the run page), never stopped. **Cost tests** is the cost-test definition set the tests are priced on ([Cost tests as configuration](COST_TESTS.md)): blank
    takes the set in force for the job's first program year; **Which tests each cost-test set writes** lists the sets. A filing run uses a published set
    only; a custom set (a YAML file, uploaded under Supplied files as *Cost-test set*) is for analysis runs. **Compare with** prices the job on a second ACC as well. **First Year**
    is the year everything is discounted to (blank: the earliest claim year). **Market effects** is 0% or 5% on benefits and costs together. The
@@ -45,8 +44,10 @@ Open **New run**.
    definition of the last field clicked shows below the lists, linked to its entry. **Columns as text** holds the same list one column per line, to
    paste or copy a list. The Results tables, the summary and the key
    metrics still use every column; each run also writes `field_definitions` (each column of the file, defined and linked) and `key_metrics` (the
-   headline results and their main drivers by program, sector and end use). Emissions, leaving
-   `Exclude_From_CE` programs out of the portfolio summary, and a combined 8,760 electric load profile are options.
+   headline results and their main drivers by program, sector and end use). Emissions and two combined profiles are options:
+   a combined 8,760 electric profile (always CSV) and a combined monthly gas profile, each by PA for every year, in kWh or therms alone or with
+   their undiscounted avoided costs; both add time to the run. The portfolio summary always shows all measures, all except `Exclude_From_CE`
+   programs, and those programs alone.
 5. **CEDARS filing checks.** Quarterly Claims or Budget filing applies CEDARS' own upload checks and flags the records CEDARS would reject or warn on
    (the `filing_validation` table and the input check). Nothing is blocked: the records are still priced.
 6. **Start run**, or **Check inputs only** to run just the input check a run makes before pricing (nothing is priced). The upload shows its progress.

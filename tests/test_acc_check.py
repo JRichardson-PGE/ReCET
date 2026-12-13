@@ -1,5 +1,5 @@
-"""The ACC-for-program-year check (TIER2_PLAN step 2): records priced on an ACC that does not normally apply to their program year are
-flagged -- in preflight and run_settings.json -- and still priced."""
+"""The ACC check (Jake, 2026-12-13; it replaced the check against the ACCs that normally apply to a program year): records whose own ACCVersion is not
+the run's ACC are flagged -- in preflight and run_settings.json -- and still priced on their own. The built-in filing table stays as help."""
 from __future__ import annotations
 
 import json
@@ -55,60 +55,48 @@ def _reference(tmp_path):
     return ref
 
 
-def _run(tmp_path, purpose, **kw):
-    return run_job(RunConfig(measures=str(_two_measures(tmp_path)), out_dir=str(tmp_path / "out"), run_name=purpose or "any", acc_version="2026",
+def _run(tmp_path, **kw):
+    return run_job(RunConfig(measures=str(_two_measures(tmp_path)), out_dir=str(tmp_path / "out"), run_name="any", acc_version="2026",
                              reference_dir=str(_reference(tmp_path)), profiles_8760_file=str(make_flat_profile_csv(tmp_path / "p.csv")), emissions=False,
-                             acc_purpose=purpose, **kw), log=lambda s: None)
+                             **kw), log=lambda s: None)
 
 
-def test_claims_flag_the_measure_on_an_acc_that_does_not_apply_and_still_price_it(tmp_path):
-    r = _run(tmp_path, "claims")
+def test_a_record_on_another_acc_than_the_runs_is_flagged_and_still_priced(tmp_path):
+    r = _run(tmp_path, acc_purpose="claims")                                 # an old job spec's Priced for: accepted, no effect
     f = r.frame.set_index("CEInputID")
     assert "ACCCheck" not in f.columns                                       # the check is in preflight and run_settings, not the measure table
     assert f.loc["ON_2024", "ElecBen"] > 0                                   # flagged, not stopped
-    assert r.acc_check["flagged"] == 1 and r.acc_check["measures"] == 2 and r.acc_check["label"] == "Quarterly Claims"
+    assert r.acc_check["flagged"] == 1 and r.acc_check["measures"] == 2 and r.acc_check["acc"] == 2026
     rows = {(x["acc"], x["program_year"]): x for x in r.acc_check["by_acc_and_year"]}
     assert rows[(2024, 2028)]["status"] == "flagged" and rows[(2024, 2028)]["expected_accs"] == [2026] and rows[(2026, 2028)]["status"] == "ok"
     settings = json.loads((r.run_dir / "run_settings.json").read_text(encoding="utf-8"))
-    assert settings["acc_check"]["flagged"] == 1 and settings["config"]["acc_purpose"] == "claims"
+    assert settings["acc_check"]["flagged"] == 1
     text = (r.run_dir / "preflight.txt").read_text(encoding="utf-8")
-    assert "acc_not_for_program_year" in text and "ACC check: Quarterly Claims: 1 of 2 measures" in text
+    assert "acc_not_the_runs" in text and "ACC check: 1 of 2 measures priced on an ACC other than the run's ACC (2026 ACC)" in text
 
 
-def test_any_filing_does_not_check_the_acc(tmp_path):
-    """Any filing (no purpose) checks no record's ACC against its program year: nothing is flagged, every record is 'not checked'."""
-    r = _run(tmp_path, "")
-    assert r.acc_check["flagged"] == 0 and r.acc_check["not_checked"] == 2
-    assert {x["status"] for x in r.acc_check["by_acc_and_year"]} == {"not checked"}
-    text = (r.run_dir / "preflight.txt").read_text(encoding="utf-8")
-    assert "acc_not_for_program_year" not in text and "ACC check: Any filing (the ACC is not checked): not checked (2 measures)" in text
-
-
-def test_any_filing_does_not_flag_an_acc_outside_the_program_year(tmp_path):
-    rep = preflight.check_inputs(_two_measures(tmp_path), acc=versions.resolve_acc("2026", tmp_path / "e.parquet", None), acc_purpose="")
-    assert not [i for i in rep.issues if i.code == "acc_not_for_program_year"]
-    named = preflight.check_inputs(_two_measures(tmp_path), acc=versions.resolve_acc("2026", tmp_path / "e.parquet", None),
-                                   acc_purpose="2028-2035-application")
-    assert [i for i in named.issues if i.code == "acc_not_for_program_year"]  # the same job is flagged for a named filing
-
-
-def test_a_named_filing_flags_the_other_acc_and_points_at_the_cells(tmp_path):
-    rep = preflight.check_inputs(_two_measures(tmp_path), acc=versions.resolve_acc("2026", tmp_path / "e.parquet", None), acc_purpose="2028-2035-application")
-    hit = [i for i in rep.issues if i.code == "acc_not_for_program_year"]
-    assert len(hit) == 1 and hit[0].count == 1 and "the 2026 ACC" in hit[0].message and "uses the 2024 ACC" in hit[0].message
-    assert hit[0].cells == [("Measure", 0, "ClaimYearQuarter")]             # the run's own ACC: the program year is what is off
-    assert hit[0].severity == "warning"                                      # flagged, never a stop
-    named = [i for i in rep.issues if i.code == "acc_not_for_program_year" and i.cells and i.cells[0][2] == "ACCVersion"]
-    assert not named                                                          # ON_2024 names the 2024 ACC, which this filing uses
+def test_the_flag_points_at_the_records_accversion(tmp_path):
+    rep = preflight.check_inputs(_two_measures(tmp_path), acc=versions.resolve_acc("2026", tmp_path / "e.parquet", None))
+    hit = [i for i in rep.issues if i.code == "acc_not_the_runs"]
+    assert len(hit) == 1 and hit[0].count == 1 and "the 2024 ACC" in hit[0].message and "the run's 2026 ACC" in hit[0].message
+    assert hit[0].cells == [("Measure", 1, "ACCVersion")] and hit[0].severity == "warning"
+    same = preflight.check_inputs(_two_measures(tmp_path), acc=versions.resolve_acc("2024", tmp_path / "e.parquet", None))
+    assert not [i for i in same.issues if i.code == "acc_not_the_runs"]          # on a 2024 run both records are on the run's ACC
 
 
 def test_the_check_adds_up_over_parts(tmp_path):
-    lines = make_measure_csv(tmp_path / "a.csv").read_text(encoding="utf-8").splitlines()
-    rows = [lines[1].replace("T1", f"T{i}", 1).replace("2028Q1", "2031Q1" if i % 2 else "2028Q1") for i in range(7)]
+    lines = make_measure_csv(tmp_path / "a.csv", ACCVersion="").read_text(encoding="utf-8").splitlines()
+    head = lines[0].split("|")
+    i = head.index("ACCVersion")
+
+    def row(n):
+        cells = lines[1].replace("T1", f"T{n}", 1).split("|")
+        cells[i] = "2024" if n % 2 else ""
+        return "|".join(cells)
     path = tmp_path / "M.csv"
-    path.write_text("\n".join([lines[0], *rows]) + "\n", encoding="utf-8")
+    path.write_text("\n".join([lines[0], *(row(n) for n in range(7))]) + "\n", encoding="utf-8")
     acc = versions.resolve_acc("2026", tmp_path / "e.parquet", None)
-    whole = preflight.check_inputs(path, acc=acc, acc_purpose="claims")
-    parts = preflight.check_inputs(path, acc=acc, acc_purpose="claims", chunk_size=3)
-    assert whole.acc_check == parts.acc_check and whole.acc_check["flagged"] == 3        # the three 2031 claims: their final filing uses the 2028 ACC
+    whole = preflight.check_inputs(path, acc=acc)
+    parts = preflight.check_inputs(path, acc=acc, chunk_size=3)
+    assert whole.acc_check == parts.acc_check and whole.acc_check["flagged"] == 3
     assert whole.stats["ACC check"] == parts.stats["ACC check"]

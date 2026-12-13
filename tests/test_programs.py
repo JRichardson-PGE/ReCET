@@ -71,12 +71,15 @@ def test_summary_segment_rows_and_exclude_from_ce():
     s = outputs.summarize(frame)
     seg = s[s["group"] == "program segment"].set_index("value")["ElecBen"]
     assert seg.to_dict() == {"(blank)": 10.0, "equity": 101.0}
-    assert s.iloc[0]["ElecBen"] == 111.0 and "excluded" not in set(s["group"])
-    s = outputs.summarize(frame, apply_exclude_from_ce=True)
-    assert s.iloc[0]["ElecBen"] == 101.0 and s.iloc[0]["measures"] == 2
-    ex = s[s["group"] == "excluded"].iloc[0]
-    assert ex["ElecBen"] == 10.0 and ex["measures"] == 1
-    assert "(blank)" not in set(s.loc[s["group"] == "program segment", "value"])
+    # Jake, 2026-12-13: always all measures, all but the Exclude_From_CE programs, and those programs on their own, then the groups over all measures
+    assert s["group"].tolist()[:3] == ["portfolio", "without excluded", "excluded"]
+    assert s["ElecBen"].tolist()[:3] == [111.0, 101.0, 10.0] and s["measures"].tolist()[:3] == [3, 2, 1]
+    parts = outputs.SummaryParts()
+    parts.add(frame.iloc[:2])
+    parts.add(frame.iloc[2:])
+    pd.testing.assert_frame_equal(parts.result()[s.columns], s, check_dtype=False)
+    plain = outputs.summarize(frame.drop(columns=["Prg_Exclude_From_CE"]))
+    assert plain["measures"].tolist()[:3] == [3, 3, 0]          # no flag: nothing is excluded
 
 
 def test_run_attaches_metadata_and_preflight_reports_programs(tmp_path):
@@ -90,7 +93,7 @@ def test_run_attaches_metadata_and_preflight_reports_programs(tmp_path):
         tmp_path / "programs.csv", index=False)
     cfg = RunConfig(measures=str(tmp_path / "Measure.csv"), programcost=str(tmp_path / "ProgramCost.csv"), out_dir=str(tmp_path / "out"), run_name="p", acc_version="2026",
                     acc_electric_file=str(tmp_path / "acc.parquet"), acc_gas_file=str(tmp_path / "gas.csv"), profiles_8760_file=str(tmp_path / "profiles.csv"),
-                    programs_file=str(tmp_path / "programs.csv"), apply_exclude_from_ce=True)
+                    programs_file=str(tmp_path / "programs.csv"))
     res = run_job(cfg, log=lambda s: None)
     row = res.frame.iloc[0]
     assert row["Prg_MatchedOn"] == prg and row["Prg_ProgramSegment"] == "equity" and row["Prg_PA"] == "SCE"
@@ -99,7 +102,7 @@ def test_run_attaches_metadata_and_preflight_reports_programs(tmp_path):
     for code in ("claim_outside_program_years", "program_closed", "program_excluded_from_ce", "program_pa_differs"):
         assert code in text, code
     summ = pd.read_csv(res.files["portfolio_summary"])
-    assert summ.iloc[0]["measures"] == 0 and summ.iloc[-1]["group"] == "excluded" and summ.iloc[-1]["measures"] == 1
+    assert summ["group"].tolist()[:3] == ["portfolio", "without excluded", "excluded"] and summ["measures"].tolist()[:3] == [1, 0, 1]
 
 
 def test_a_whole_supplied_table_replaces_the_builtin_one(tmp_path):
