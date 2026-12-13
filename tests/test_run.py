@@ -88,11 +88,11 @@ def test_components_add_up_to_the_total(tmp_path):
 
 
 def test_portfolio_8760_sums_to_the_measures_kwh(tmp_path):
-    r = run_job(_cfg(tmp_path, portfolio_8760=True, run_name="p"), log=lambda s: None)
+    r = run_job(_cfg(tmp_path, portfolio_8760="kwh", run_name="p"), log=lambda s: None)
     prof = pd.read_csv(r.files["portfolio_8760"])
-    assert len(prof) == 8760
-    assert prof["net_kwh_2028"].sum() == pytest.approx(1000.0, rel=1e-9)                 # Q1 claim, 1-year life -> the full 1,000 kWh in 2028
-    assert prof["net_kwh_2028"].nunique() == 1                                            # flat user profile
+    assert len(prof) == 8760 and set(prof["Year"]) == {2028} and set(prof["PA"]) == {"PGE"}
+    assert prof["Net_kWh"].sum() == pytest.approx(1000.0, rel=1e-9)                      # Q1 claim, 1-year life -> the full 1,000 kWh in 2028
+    assert prof["Net_kWh"].nunique() == 1                                                # flat user profile
 
 
 def test_preflight_reports_unpriced_measure(tmp_path):

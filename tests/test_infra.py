@@ -170,13 +170,13 @@ def test_gui_config_roundtrip():
         from recet.jobs import RunConfig
         app = App(root)
         cfg = RunConfig(measures="C:/m/Measure.csv", programcost="C:/m/ProgramCost.csv", out_dir="C:/out", run_name="x", acc_version="2026", base_year=2028,
-                        profiles_8760_file="C:/p.csv", acc_electric_file="C:/a.parquet", settings_from=2026, components=True, portfolio_8760=True, profile_years=[2028, 2030],
+                        profiles_8760_file="C:/p.csv", acc_electric_file="C:/a.parquet", settings_from=2026, components=True, portfolio_8760="costs", portfolio_gas_monthly="therms",
                         market_effects=0.05, include_societal=False, emissions=False, allocate_statewide=True, compare_with="2024",
                         cet_outputs="C:/cet.csv", output_format="parquet")
         app.apply_config(cfg)
         back = app.to_config()
         for field in ("measures", "programcost", "out_dir", "run_name", "acc_version", "base_year", "profiles_8760_file", "acc_electric_file", "settings_from", "components",
-                      "portfolio_8760", "profile_years", "market_effects", "include_societal", "emissions", "allocate_statewide", "compare_with",
+                      "portfolio_8760", "portfolio_gas_monthly", "market_effects", "include_societal", "emissions", "allocate_statewide", "compare_with",
                       "cet_outputs", "output_format"):
             assert getattr(back, field) == getattr(cfg, field), field
         app.v["acc_version"].set("2030-draft")                                       # a typed new label is kept as is

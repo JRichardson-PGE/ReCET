@@ -19,7 +19,7 @@ come from the environment or the instance or task role.
     {"spec_version": 1, "job_id": "2028-claims-pge-0001",
      "engine": {"release": "0.1.97", "calculation": "recet"},
      "inputs": {"job_zip": {"uri": "s3://bucket/jobs/0001/job.zip", "sha256": "..."}},
-     "settings": {"acc_version": "2024", "acc_purpose": "claims"},
+     "settings": {"acc_version": "2024", "filing_validation": "claims"},
      "packs": {"files": {"acc/2024/electric_hourly.parquet": {"sha256": "..."}}},
      "allocation_version": "statewide_factors_20260918",
      "outputs": {"uri": "s3://bucket/runs/0001/", "format": "csv.zip"},

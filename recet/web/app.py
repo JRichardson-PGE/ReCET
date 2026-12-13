@@ -26,7 +26,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from .. import __version__, cost_test_sets, outputs, progress, versions
+from .. import __version__, cost_test_sets, gas_monthly_profile, outputs, profile8760, progress, versions
 from . import auth, eta, jobzip
 from .config import Settings
 from .db import Database
@@ -354,8 +354,6 @@ def settings_summary(cfg: dict | None, size: dict | None = None) -> str:
     if not cfg.get("preflight_only"):
         parts.append("SCT on" if cfg.get("include_societal", True) else "SCT off")
         parts.append("emissions on" if cfg.get("emissions", True) else "emissions off")
-    if cfg.get("acc_purpose"):
-        parts.append("priced for " + versions.acc_purpose_label(cfg["acc_purpose"]))
     if cfg.get("cost_test_set"):
         cts = str(cfg["cost_test_set"])
         parts.append("cost tests " + (cts if cts in cost_test_sets.builtin() else f"from {Path(cts).name}"))
@@ -363,12 +361,14 @@ def settings_summary(cfg: dict | None, size: dict | None = None) -> str:
         parts.append(FILING_NAMES.get(cfg["filing_validation"], cfg["filing_validation"]) + (f" ({cfg['filing_year']})" if cfg.get("filing_year") else ""))
     if cfg.get("allocate_statewide"):
         parts.append("statewide programs split")
-    if cfg.get("apply_exclude_from_ce"):
-        parts.append("Exclude_From_CE left out of the summary")
     if cfg.get("components"):
         parts.append("ACC components priced separately")
-    if cfg.get("portfolio_8760"):
-        parts.append("combined 8,760 profile")
+    p8760 = profile8760.mode_of(cfg.get("portfolio_8760"))
+    if p8760 != "none":
+        parts.append("combined 8,760 profile" + (" with avoided costs" if p8760 == "costs" else ""))
+    pgas = gas_monthly_profile.mode_of(cfg.get("portfolio_gas_monthly"))
+    if pgas != "none":
+        parts.append("combined monthly gas profile" + (" with avoided costs" if pgas == "costs" else ""))
     if cfg.get("output_template") and not cfg.get("preflight_only"):
         parts.append(f"output template {cfg.get('output_template_name') or ''} ({len(cfg['output_template'])} columns)".replace("  ", " "))
     if not cfg.get("preflight_only"):
@@ -845,7 +845,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         replica_only = sorted({a for _k, _l, have in engine_accs for a in have} - set(s.acc_versions))
         return ctx.render(request, "new_run.html", default_template=ctx.default_template(request.state.user["id"]), status_code=status_code, accs=s.acc_versions,
                           acc_labels={k: acc_name(k) for k in [*s.acc_versions, *replica_only]}, replica_accs=replica_only, engines=engine_accs,
-                          acc_map=versions.acc_summary(), purposes=versions.acc_purposes(), output_templates=list(ctx.user_templates(request.state.user["id"])),
+                          acc_map=versions.acc_summary(), output_templates=list(ctx.user_templates(request.state.user["id"])),
                           cost_sets=cost_set_rows(),
                           uploads=UPLOADS, templates_=TEMPLATE_FILES,
                           max_mb=s.max_upload_mb, max_unzipped_mb=s.max_unzipped_mb, excel_max_rows=_excel_max_rows(), draft=draft, max_rows=editor.MAX_EDIT_ROWS, carried=carried,
@@ -915,7 +915,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if me not in ("0", "0.05"):
             return fail("Market effects must be 0% or 5%.")
         cfg["market_effects"] = float(me)
-        for flag in ("components", "portfolio_8760", "allocate_statewide", "apply_exclude_from_ce", "preflight_only"):
+        for flag in ("components", "allocate_statewide", "preflight_only"):
             cfg[flag] = form.get(flag) == "on"
         cfg["include_societal"] = form.get("include_societal") == "on"
         cfg["emissions"] = form.get("emissions") == "on"
@@ -928,19 +928,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if not fy.isdigit() or not 2000 <= int(fy) <= 2100:
                 return fail("Filing year must be a year such as 2028 (or blank for each record's claim year).")
             cfg["filing_year"] = int(fy)
-        purpose = str(form.get("acc_purpose", "")).strip()
-        if purpose not in dict(versions.acc_purposes()):
-            return fail("Unknown 'Priced for' choice.")
-        cfg["acc_purpose"] = purpose
         cts = str(form.get("cost_test_set", "")).strip()
         if cts and cts not in cost_test_sets.builtin():
             return fail("Unknown cost-test set.")
         cfg["cost_test_set"] = cts                                     # a supplied set file (the Cost-test set upload) replaces it below
-        if cfg["portfolio_8760"]:
-            years = str(form.get("profile_years", "")).replace(",", " ").split()
-            if not all(y.isdigit() and 2000 <= int(y) <= 2100 for y in years):
-                return fail("Profile years must be years such as 2028 2029.")
-            cfg["profile_years"] = [int(y) for y in years]
+        for name, module in (("portfolio_8760", profile8760), ("portfolio_gas_monthly", gas_monthly_profile)):
+            choice = str(form.get(name, "none") or "none")
+            if choice not in module.MODES:
+                return fail("Unknown combined profile choice.")
+            cfg[name] = choice
         fmt_ = str(form.get("output_format", "csv"))
         if fmt_ not in ("csv", "xlsx", "parquet"):
             return fail("Unknown output format.")

@@ -39,7 +39,7 @@ def acc_groups(acc, versions_in_file: set) -> dict:
 def run_parts(cfg, acc, run_dir: Path, result, parts: list, dtypes: dict, values: dict, log: Log, t_start: float):
     """Price and write the job in `parts` (see the module docstring). `values`: the distinct ClaimYearQuarter and ACCVersion values of the whole file
     (delimited.part_dtypes). Fills and returns `result`."""
-    from . import components as comp_mod, jobs, outputs, profile8760, progress, results_view, run_poc, runtime
+    from . import components as comp_mod, jobs, outputs, progress, results_view, run_poc, runtime
     from .pipeline import cost_tests, emissions, input_streams
 
     tag = f"acc{acc.key}"
@@ -61,8 +61,6 @@ def run_parts(cfg, acc, run_dir: Path, result, parts: list, dtypes: dict, values
     if societal != cfg.include_societal:
         progress.replan(societal=societal)                       # an ACC with no societal avoided costs: pricing is shorter
     program = cost_tests.load_program_costs(Path(cfg.programcost), allocate_statewide=cfg.allocate_statewide) if cfg.programcost else None
-    years = list(cfg.profile_years) if cfg.portfolio_8760 else []
-    every_year = cfg.portfolio_8760 and not cfg.profile_years       # blank: every year the measures cover, each part's own, joined at the end
 
     def load(f):
         measures, _ = run_poc.load_job(f, None, allocate_statewide=cfg.allocate_statewide, dtypes=dtypes, extra_columns=extra)
@@ -74,7 +72,7 @@ def run_parts(cfg, acc, run_dir: Path, result, parts: list, dtypes: dict, values
     t0 = time.time()
     progress.report("pricing", 0, len(parts))
     totals, n_measures = None, 0
-    comp_checks, profiles = [], []
+    comp_checks, profiles = [], {}                                  # the combined profiles add up part by part (jobs.add_profiles)
     for i, (f, start, n) in enumerate(parts):
         tp = time.time()
         measures = load(f)
@@ -91,6 +89,7 @@ def run_parts(cfg, acc, run_dir: Path, result, parts: list, dtypes: dict, values
                 ems.append(emissions.price_emissions(sub, acc_version=g.settings_acc, market_effects_bens=meb))
             if cfg.components:
                 comps.append(comp_mod.price_components(sub, acc_version=g.settings_acc, base_year=base_year, market_effects_bens=meb, log=lambda s: None))
+            jobs.add_profiles(cfg, sub, vals[-1], meb, profiles, log)
         if len(groups) > 1:
             runtime.switch_acc(acc)
         d = pd.concat(vals, ignore_index=True) if len(vals) > 1 else vals[0]
@@ -102,13 +101,6 @@ def run_parts(cfg, acc, run_dir: Path, result, parts: list, dtypes: dict, values
             c = pd.concat(comps, ignore_index=True)
             c.to_parquet(spill / f"components_{i:04d}.parquet", index=False)
             comp_checks.append((d[["CEInputID", "ElecBen", "ElecSupplyCost", "GasBen", "GasSupplyCost"]], c))
-        if every_year:
-            own = profile8760.covered_years(measures)
-            years = sorted(set(years) | set(own))
-            # a part with no kWh adds a zero profile for the First Year: combined only if no part has any (years stays empty)
-            profiles.append(profile8760.portfolio_profile(measures, own or [base_year], log=lambda s: None))
-        elif years:
-            profiles.append(profile8760.portfolio_profile(measures, years, log=lambda s: None))
         n_measures += len(measures)
         log(f"  part {i + 1}/{len(parts)}: rows {start + 1:,}-{start + n:,}, {len(measures):,} measures, {time.time() - tp:.0f}s")
         progress.report("pricing", i + 1, len(parts))
@@ -141,7 +133,7 @@ def run_parts(cfg, acc, run_dir: Path, result, parts: list, dtypes: dict, values
     tw = time.time()
     writer = outputs.TableWriter(run_dir / f"measure_level_{tag}", cfg.output_format, n_measures, cfg.parquet_row_group, keep_parquet=True, excel=excel,
                                  select=cfg.output_template or None)
-    summary_parts = outputs.SummaryParts(cfg.apply_exclude_from_ce, cset)
+    summary_parts = outputs.SummaryParts(cset=cset)
     from . import key_metrics
     km_parts = []                                                   # the key-metrics sums, a few rows a part (key_metrics.py)
     result_sums, result_columns = [], None
@@ -193,21 +185,7 @@ def run_parts(cfg, acc, run_dir: Path, result, parts: list, dtypes: dict, values
     result.frame = None
     result.notes.append(f"run in {len(parts)} parts of up to {cfg.chunk_size:,} measures: the measure-level table is in its file only")
 
-    if every_year and not years:                                   # no measure delivers kWh: the First Year's (empty) profile, as before
-        years = [base_year]
-    if years:
-        years = list(range(years[0], years[-1] + 1)) if every_year else years   # parts' years joined: every year between too
-        log(f"\n== combined 8,760 electric profile, year(s) {profile8760.years_text(years)} ==")
-        prof, unshaped, psum = profile8760.combine_profiles(profiles, years)
-        if len(unshaped):
-            log(f"  {len(unshaped)} measure(s) have no 8,760 shape and are left out of the profile (listed in the unshaped table)")
-        result.files["portfolio_8760"] = outputs.write_table(prof, run_dir / f"portfolio_8760_{tag}", cfg.output_format, excel)
-        result.files["portfolio_8760_peaks"] = outputs.write_table(profile8760.peaks(prof, years), run_dir / f"portfolio_8760_peaks_{tag}", cfg.output_format, excel)
-        if len(unshaped):
-            result.files["portfolio_8760_unshaped"] = outputs.write_table(unshaped, run_dir / f"portfolio_8760_unshaped_{tag}", cfg.output_format, excel)
-        for y, s in psum.items():
-            log(f"  {y}: {s['in_profile_kwh']:,.0f} net kWh in the profile ({s['unshaped_kwh']:,.0f} kWh of unshaped measures left out); "
-                f"peak hour {s['peak_hour_of_year']} at {s['peak_hour_kwh']:,.0f} kWh")
+    jobs.write_profiles(cfg, profiles, run_dir, tag, excel, result, log)
 
     if cet is not None:
         log(f"\n== comparison with CET outputs {cfg.cet_outputs} ==")

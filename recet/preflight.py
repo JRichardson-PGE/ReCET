@@ -7,8 +7,7 @@ Reads Measure.csv (and ProgramCost.csv) exactly as the run would and reports, wi
   H-factor profile exists, for every measure with gas savings whether its monthly profile exists,
 * the ACC horizon: claim years before the first ACC year or measure lives that run past the last one,
 * PrgID alignment between Measure.csv and ProgramCost.csv, and statewide-program rows,
-* the ACC each record is priced on against the ACCs that normally apply to its program year (`acc_purpose`: any filing, claims, or one budget
-  filing; versions.expected_accs): a record outside them is a warning, never a stop,
+* the ACC each record is priced on (its own ACCVersion) against the run's ACC: a record on another ACC is a warning, never a stop,
 * the record cap (`max_records`): a Measure.csv with more rows than the cap is refused before anything else is read,
 * optionally (`filing_rules`), CEDARS' own upload checks for a claims or a budget filing (filing_rules.py): the records CEDARS would reject or warn on, each
   listed under the rule's ID, and kept on the report (`PreflightReport.filing`) for the run to flag in the measure-level table. They never stop the run.
@@ -274,8 +273,7 @@ def _check_programs(rep: PreflightReport, measures: pd.DataFrame, programcost_cs
     if outputs.EXCLUDE_FLAG in meta:
         flag = programs.is_true(meta[outputs.EXCLUDE_FLAG]).to_numpy()
         if flag.any():
-            what = ("left out of the portfolio summary (shown in its 'excluded' row)" if apply_exclude_from_ce
-                    else "still in the portfolio summary; tick 'Leave Exclude_From_CE programs out of the portfolio summary' to leave them out")
+            what = "in the portfolio summary's all-measures row, left out of its 'all measures except Exclude_From_CE programs' row and shown in its own"
             rep.add("info", "program_excluded_from_ce", f"the program metadata flags the program Exclude_From_CE: its measures are priced and {what}",
                     int(flag.sum()), sorted(set(pid[flag])), _cells("Measure", mrows(flag), "PrgID"))
     if programcost_csv:
@@ -356,62 +354,51 @@ def too_many_records_message(n: int, cap: int) -> str:
             f"{cap:,} records and run each, or raise the cap (max_records / --max-records) where the system allows it.")
 
 
-def _expected_text(exp: set[int], year: int, purpose: str) -> str:
-    from . import versions
-    if not exp:
-        f = versions.FILINGS.get(purpose)
-        return f"the {f.filing} covers program years {f.years} only" if f else "no ACC applies"
-    accs = " or ".join(f"the {a} ACC" for a in sorted(exp))
-    return f"program year {year} uses {accs}" if len(exp) == 1 else f"program year {year} can use {accs}"
-
-
 def _check_acc_applies(rep: PreflightReport, measures: pd.DataFrame, acc, purpose: str, mrows) -> None:
-    """Each record's ACC (its ACCVersion, else the run's) against the ACCs that normally apply to its program year (its claim year) for
-    `purpose` (versions.expected_accs). With no purpose (Any filing) nothing is checked: every record is counted as not checked. A warning per (ACC, program year) that does not apply, naming the records; the counts by (ACC version, program year)
-    go to rep.agg["acc_check"] for _finish_acc_check (a file checked in parts adds its parts' up)."""
+    """Each record's ACC (its ACCVersion, else the run's) against the run's ACC (Jake, 2026-12-13; it replaced the built-in table of the ACCs that
+    normally apply to a program year, `purpose`, which is accepted and ignored): a record that names another ACC is priced on it and flagged, never
+    stopped. For a filing the run's ACC is the filing's (its budget filing setup or claim year). A warning per ACC, naming the records; the counts by
+    (ACC version, program year) go to rep.agg["acc_check"] for _finish_acc_check (a file checked in parts adds its parts' up)."""
     from . import versions
     run_key = acc.key if acc is not None else ""
+    run_year = versions.acc_year_of(run_key) if run_key else None
     named = (measures["ACCVersion"].astype(str) != "").to_numpy()
     keys = np.where(named, measures["ACCVersion"].astype(str).to_numpy(), run_key)
     years = measures["Used_Year"].astype(int).to_numpy()
-    label = versions.acc_purpose_label(purpose)
     counts = rep.agg.setdefault("acc_check", {})
+    rep.agg["acc_check_run"] = run_year
+    flagged_by_acc: dict = {}
     for (key, year), idx in pd.Series(np.arange(len(measures))).groupby([keys, years]).groups.items():
         idx = np.asarray(idx)
         acc_year = versions.acc_year_of(key) if key else None
-        exp = versions.expected_accs(int(year), purpose) if purpose else None   # Any filing: the ACC is not checked (Jake, 2026-11-22)
-        status = "not checked" if acc_year is None or exp is None else ("ok" if acc_year in exp else "flagged")
-        c = counts.setdefault((str(key), acc_year, int(year)), {"measures": 0, "status": status, "expected": sorted(exp) if exp is not None else None})
+        status = "not checked" if acc_year is None or run_year is None else ("ok" if acc_year == run_year else "flagged")
+        c = counts.setdefault((str(key), acc_year, int(year)), {"measures": 0, "status": status, "expected": [run_year] if run_year is not None else None})
         c["measures"] += len(idx)
-        if status != "flagged":
-            continue
-        own, other = np.zeros(len(measures), dtype=bool), np.zeros(len(measures), dtype=bool)
-        own[idx[named[idx]]] = True                 # the record names its ACC: point at ACCVersion; else at its program year
-        other[idx[~named[idx]]] = True
-        rep.add("warning", "acc_not_for_program_year",
-                f"priced on the {acc_year} ACC, which does not normally apply to program year {year} for {label}: {_expected_text(set(exp), int(year), purpose)}",
-                len(idx), measures["CEInputID"].iloc[idx[:5]].tolist(),
-                _cells("Measure", mrows(own), "ACCVersion") + _cells("Measure", mrows(other), "ClaimYearQuarter"))
+        if status == "flagged":
+            flagged_by_acc.setdefault(acc_year, []).append(idx)
+    for acc_year, idxs in sorted(flagged_by_acc.items()):
+        idx = np.concatenate(idxs)
+        own = np.zeros(len(measures), dtype=bool)
+        own[idx] = True
+        rep.add("warning", "acc_not_the_runs",
+                f"priced on the {acc_year} ACC (their own ACCVersion), not the run's {run_year} ACC", len(idx), measures["CEInputID"].iloc[idx[:5]].tolist(),
+                _cells("Measure", mrows(own), "ACCVersion"))
 
 
-def _finish_acc_check(rep: PreflightReport, purpose: str) -> None:
+def _finish_acc_check(rep: PreflightReport, purpose: str = "") -> None:
     """rep.acc_check and the 'ACC check' statistic, from the counts _check_acc_applies kept."""
-    from . import versions
     counts = rep.agg.pop("acc_check", None)
+    run_year = rep.agg.pop("acc_check_run", None)
     if counts is None:
         return
     rows = [{"ACCVersion": k, "acc": a, "program_year": y, "measures": c["measures"], "status": c["status"], "expected_accs": c["expected"]}
             for (k, a, y), c in sorted(counts.items(), key=lambda kv: (kv[0][2], kv[0][0]))]
     n = sum(r["measures"] for r in rows)
     flagged = sum(r["measures"] for r in rows if r["status"] == "flagged")
-    unchecked = sum(r["measures"] for r in rows if r["status"] == "not checked")
-    label = versions.acc_purpose_label(purpose)
-    rep.acc_check = {"purpose": purpose, "label": label, "measures": n, "flagged": flagged, "not_checked": unchecked, "by_acc_and_year": rows}
-    if not purpose:
-        rep.stats["ACC check"] = f"{label}: not checked ({n:,} measures)"
-        return
-    rep.stats["ACC check"] = (f"{label}: {flagged:,} of {n:,} measures priced on an ACC that does not normally apply to their program year"
-                              + (f" ({unchecked:,} not checked: the ACC or the program year is not in the table)" if unchecked else ""))
+    label = f"the run's ACC ({run_year} ACC)" if run_year is not None else "the run's ACC"
+    rep.acc_check = {"acc": run_year, "label": label, "measures": n, "flagged": flagged, "by_acc_and_year": rows}
+    rep.stats["ACC check"] = (f"{flagged:,} of {n:,} measures priced on an ACC other than {label} (their own ACCVersion)" if flagged
+                              else f"every measure is priced on {label}")
 
 
 def _filing_check(rep: PreflightReport, table: str, df: pd.DataFrame, ids: pd.Series, filing: _Filing, year: int | None) -> None:
@@ -503,6 +490,8 @@ def _check_parts(p: Path, parts: list, dtypes: dict, programcost_csv, acc, alloc
         for k, c in r.agg.get("acc_check", {}).items():
             m = rep.agg.setdefault("acc_check", {}).setdefault(k, {**c, "measures": 0})
             m["measures"] += c["measures"]
+        if r.agg.get("acc_check_run") is not None:
+            rep.agg["acc_check_run"] = r.agg["acc_check_run"]
     if filing is not None:
         rep.agg["filing"] = [f for r in reports for f in r.agg.get("filing", [])]
         years = [int(str(r.stats["claim years"]).split("-")[0]) for r in reports if "claim years" in r.stats]

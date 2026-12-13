@@ -92,8 +92,13 @@ def _check_file(name: str, path: str) -> tuple[bool, str]:
 
 # the CEDARS filing checks choice (filing_rules.py): window label -> RunConfig.filing_validation
 FILING_CHOICES = {"none": "", "Quarterly Claims": "claims", "Budget filing": "budget_filing"}
-# what the run is priced for (versions.acc_purposes): (RunConfig.acc_purpose, window label)
-PURPOSE_CHOICES = versions.acc_purposes()
+# the combined profiles (profile8760.py, gas_monthly_profile.py): window label -> RunConfig value
+PROFILE_8760_CHOICES = {"Do Not Create Portfolio 8,760 Electric Impact Profile": "none",
+                        "Create Portfolio 8,760 Electric Impact Profile for kWh for All years": "kwh",
+                        "Create Portfolio 8,760 Electric Impact Profile for kWh and Avoided Costs for All years": "costs"}
+PROFILE_GAS_CHOICES = {"Do Not Create Portfolio Monthly Gas Impact Profile": "none",
+                       "Create Portfolio Monthly Gas Impact Profile for Therms for All years": "therms",
+                       "Create Portfolio Monthly Gas Impact Profile for Therms and Avoided Costs for All years": "costs"}
 # the cost-test set (cost_test_sets.py): (RunConfig.cost_test_set, window label); any other text in the box is a set file's path
 COST_TEST_DEFAULT = "In force for the first program year"
 
@@ -307,9 +312,6 @@ class App:
         ttk.Label(f, text="(or type a new label and supply its files below)", style="Hint.TLabel").grid(row=0, column=2, sticky="w", padx=8)
         ttk.Label(f, text="First Year (blank = earliest claim year)").grid(row=1, column=0, sticky="w", padx=(12, 8), pady=4)
         ttk.Entry(f, textvariable=self._var("base_year"), width=8).grid(row=1, column=1, sticky="w", pady=4)
-        ttk.Label(f, text="Priced for").grid(row=2, column=0, sticky="w", padx=(12, 8), pady=4)
-        ttk.Combobox(f, textvariable=self._var("acc_purpose", tk.StringVar, PURPOSE_CHOICES[0][1]), values=[t for _k, t in PURPOSE_CHOICES], width=60,
-                     state="readonly").grid(row=2, column=1, columnspan=2, sticky="w", pady=4)
         ttk.Label(f, text="Cost tests").grid(row=3, column=0, sticky="w", padx=(12, 8), pady=4)
         ttk.Combobox(f, textvariable=self._var("cost_test_set", tk.StringVar, COST_TEST_DEFAULT), values=[t for _k, t in cost_test_choices()],
                      width=60).grid(row=3, column=1, columnspan=2, sticky="w", pady=4)
@@ -356,17 +358,17 @@ class App:
             return row
 
         check("components", "Calculate ACC components separately", hint="Prices energy, capacity, T&D, GHG ... (and gas market, T&D, CO2 ...) one by one; adds ElecValue_* / GasValue_* columns that sum to the totals.")
-        check("portfolio_8760", "Produce combined 8760 electric load profile", hint="Portfolio net kWh by hour for the years below (default: every year the measures cover).")
-        row = sub(left, "left")
-        ttk.Label(row, text="Year(s):").pack(side="left")
-        ttk.Entry(row, textvariable=self._var("profile_years"), width=22).pack(side="left", padx=6)
+        for name, label, choices in (("portfolio_8760", "Combined 8,760 electric profile (CSV, every year, by PA; adds time to the run):", PROFILE_8760_CHOICES),
+                                     ("portfolio_gas_monthly", "Combined monthly gas profile (every year, by PA; adds time to the run):", PROFILE_GAS_CHOICES)):
+            row = sub(left, "left")
+            ttk.Label(row, text=label).pack(anchor="w")
+            ttk.Combobox(row, textvariable=self._var(name, tk.StringVar, next(iter(choices))), values=list(choices), width=72,
+                         state="readonly").pack(anchor="w", pady=(2, 0))
         check("market_effects", "Apply 5% market effects (benefits and costs)",
               hint="CET's Market Effects: NTG + 0.05 on benefits (electric, gas, water energy, other benefits, tax credits) and on costs (other costs, participant cost).")
         check("include_societal", "Include societal cost tests (SCB / SCH)", True, "Turn off for a run about 15% faster; the SCB/SCH columns are then blank.")
         check("emissions", "Include emissions (CO2 / NOx / PM10)", True)
         check("allocate_statewide", "Allocate statewide (SW_) programs across the IOUs", hint="Splits each statewide program's measures and costs by the allocation factors.")
-        check("apply_exclude_from_ce", "Leave Exclude_From_CE programs out of the portfolio summary",
-              hint="Uses the program metadata's Exclude_From_CE flag. Those measures are still priced and listed; the summary shows them in one 'excluded' row.")
         check("compare", "Also run another ACC version and compare measure by measure", where="right")
         row = sub(right, "right")
         ttk.Label(row, text="Compare with:").pack(side="left")
@@ -422,7 +424,6 @@ class App:
             s = str(s).strip()
             return int(s) if s else None
 
-        years = [int(t) for t in str(g("profile_years")).replace(",", " ").split() if t.strip()]
         acc_text = str(g("acc_version")).strip()
         excel = self.input_mode.get() == "excel"           # only the selected input type is run; the other type's boxes keep their paths
         return RunConfig(
@@ -433,14 +434,14 @@ class App:
             acc_electric_file=blank(g("acc_electric_file")), acc_gas_file=blank(g("acc_gas_file")), settings_from=int_or_none(g("settings_from")),
             profiles_8760_file=blank(g("profiles_8760_file")), profiles_gas_file=blank(g("profiles_gas_file")), reference_dir=blank(g("reference_dir")),
             run_parameters_file=blank(g("run_parameters_file")), sw_factors_file=blank(g("sw_factors_file")), programs_file=blank(g("programs_file")),
-            components=bool(g("components")), portfolio_8760=bool(g("portfolio_8760")), profile_years=years,
+            components=bool(g("components")), portfolio_8760=PROFILE_8760_CHOICES.get(str(g("portfolio_8760")), "none"),
+            portfolio_gas_monthly=PROFILE_GAS_CHOICES.get(str(g("portfolio_gas_monthly")), "none"),
             market_effects=0.05 if g("market_effects") else 0.0,
             include_societal=bool(g("include_societal")), emissions=bool(g("emissions")), allocate_statewide=bool(g("allocate_statewide")),
-            apply_exclude_from_ce=bool(g("apply_exclude_from_ce")), base_year=int_or_none(g("base_year")),
+            base_year=int_or_none(g("base_year")),
             cet_outputs=blank(g("cet_outputs")) if g("compare_cet") else None,
             compare_with=(blank(g("compare_with")) if g("compare") else None), output_format=str(g("output_format")) or "csv", preflight_only=bool(g("preflight_only")),
             filing_validation=FILING_CHOICES.get(str(g("filing_validation")), ""), filing_year=int_or_none(g("filing_year")),
-            acc_purpose={t: k for k, t in PURPOSE_CHOICES}.get(str(g("acc_purpose")), ""),
             cost_test_set=cost_test_value(g("cost_test_set")),
             output_template=output_templates.load_saved().get(str(g("output_template")), []),
             output_template_name="" if str(g("output_template")) == output_templates.ALL else str(g("output_template")))
@@ -462,13 +463,13 @@ class App:
         s("base_year", c.base_year), s("acc_electric_file", c.acc_electric_file), s("acc_gas_file", c.acc_gas_file), s("settings_from", c.settings_from)
         s("profiles_8760_file", c.profiles_8760_file), s("profiles_gas_file", c.profiles_gas_file), s("reference_dir", c.reference_dir)
         s("run_parameters_file", c.run_parameters_file), s("sw_factors_file", c.sw_factors_file), s("programs_file", c.programs_file)
-        s("components", c.components), s("portfolio_8760", c.portfolio_8760), s("profile_years", " ".join(map(str, c.profile_years)))
+        s("components", c.components), s("portfolio_8760", {v: k for k, v in PROFILE_8760_CHOICES.items()}[c.portfolio_8760])
+        s("portfolio_gas_monthly", {v: k for k, v in PROFILE_GAS_CHOICES.items()}[c.portfolio_gas_monthly])
         s("market_effects", bool(c.market_effects)), s("include_societal", c.include_societal)
-        s("emissions", c.emissions), s("allocate_statewide", c.allocate_statewide), s("apply_exclude_from_ce", c.apply_exclude_from_ce)
+        s("emissions", c.emissions), s("allocate_statewide", c.allocate_statewide)
         s("compare", bool(c.compare_with)), s("compare_with", c.compare_with or ("2026" if c.acc_version == "2024" else "2024"))
         s("compare_cet", bool(c.cet_outputs)), s("cet_outputs", c.cet_outputs), s("output_format", c.output_format), s("preflight_only", c.preflight_only)
         s("filing_validation", {v: k for k, v in FILING_CHOICES.items()}.get(c.filing_validation or "", "none")), s("filing_year", c.filing_year)
-        s("acc_purpose", dict(PURPOSE_CHOICES).get(c.acc_purpose or "", PURPOSE_CHOICES[0][1]))
         s("cost_test_set", dict(cost_test_choices()).get(c.cost_test_set or "", c.cost_test_set))
         s("output_template", c.output_template_name if c.output_template and c.output_template_name in output_templates.load_saved() else output_templates.ALL)
 

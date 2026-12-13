@@ -183,8 +183,9 @@ def test_workbook_without_measures_is_an_error(tmp_path):
 def test_xlsx_output_holds_the_same_numbers_and_text(tmp_path):
     from recet import outputs
     r = run_job(_cfg(tmp_path, output_format="xlsx", portfolio_8760=True), **QUIET)
-    for key in ("measure_level", "portfolio_summary", "portfolio_8760"):
+    for key in ("measure_level", "portfolio_summary", "portfolio_8760_peaks"):
         assert r.files[key].suffix == ".xlsx", key
+    assert r.files["portfolio_8760"].suffix == ".csv"                     # the 8,760 itself is always CSV (Jake, 2026-12-13)
     back = outputs.read_table(r.files["measure_level"])
     f = r.frame
     assert list(back.columns) == list(f.columns)

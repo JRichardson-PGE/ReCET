@@ -239,9 +239,8 @@ def test_a_custom_set_file_is_for_analysis_runs_only(tmp_path):
     assert (r.frame["Used_CostTestSet"] == "custom: custom.yaml").all()
     rec = json.loads((r.run_dir / "run_settings.json").read_text())["cost_tests"]
     assert rec["source"] == str(f) and rec["chosen"] == "run option"
-    for kw in ({"filing_validation": "claims"}, {"acc_purpose": "claims"}):
-        with pytest.raises(cts.SetError, match="filing run"):
-            run_job(_cfg(tmp_path, cost_test_set=str(f), run_name="f", **kw), log=lambda s: None)
+    with pytest.raises(cts.SetError, match="filing run"):
+        run_job(_cfg(tmp_path, cost_test_set=str(f), run_name="f", filing_validation="claims"), log=lambda s: None)
 
 
 def test_a_draft_set_is_labelled_and_refused_for_a_filing(tmp_path, monkeypatch):
@@ -252,7 +251,7 @@ def test_a_draft_set_is_labelled_and_refused_for_a_filing(tmp_path, monkeypatch)
     r = run_job(_cfg(tmp_path, cost_test_set="EE-2028-draft"), log=lambda s: None)
     assert (r.frame["Used_CostTestSet"] == "EE-2028-draft (draft)").all() and any("DRAFT set" in n for n in r.notes)
     with pytest.raises(cts.SetError, match="DRAFT"):
-        run_job(_cfg(tmp_path, cost_test_set="EE-2028-draft", acc_purpose="claims", run_name="f"), log=lambda s: None)
+        run_job(_cfg(tmp_path, cost_test_set="EE-2028-draft", filing_validation="claims", run_name="f"), log=lambda s: None)
 
 
 def test_an_unknown_set_stops_before_pricing(tmp_path):

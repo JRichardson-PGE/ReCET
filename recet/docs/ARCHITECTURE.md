@@ -38,7 +38,7 @@ CEDARS.
 |---|---|---|---|
 | CET parity | the CET's inputs in, the CET's outputs out | the 74 `Measure.csv` columns and `ProgramCost.csv` read as CET writes them (pipe-delimited; comma and tab also accepted); every CET measure-level output column written except `JobID` and `PA` | met; the deliberate differences are listed in C17 |
 | Hourly valuation, load shifting | value savings in the hour they occur; a measure that only moves load has value | each measure's 8,760 profile is multiplied by that hour's avoided cost **before** summing (C5.1); kWh-per-unit profiles (C4.5) | met |
-| ACC per measure | price records on the ACC that applies to them; flag the ones that are not | optional `ACCVersion` column (C3.5); the "Priced for" check flags records whose ACC does not normally apply to their program year (`versions.expected_accs`) | met |
+| ACC per measure | price records on the ACC that applies to them; flag the ones that are not | optional `ACCVersion` column (C3.5); the ACC check flags records whose own ACC is not the run's (`preflight._check_acc_applies`) | met |
 | Version labels | name each ACC release unambiguously | versions keyed and shown by ACC year ("2026 ACC"); CET's Avoided Cost Version numbers mapped on read (`versions.py`) | met |
 | Participant Cost Test | the SPM's fourth test, which the CET lacks; cost tests and value streams as configuration | `run_poc.participant_cost_test` (its streams); the tests are a versioned definition set (`data/cost_tests/EE-2026`, `cost_test_sets.py`, COST_TESTS.md) that every run pins and `pipeline/test_evaluator.py` prices | met: the PCT is added and the tests are a pinned set priced by one evaluator, which every summary, Results page and data-dictionary attribute follows; a set can add non-energy benefits as input streams from its own Measure columns (`pipeline/input_streams.py`), so adopting non-energy benefits takes a new set, not a new release; the CEDARS platform keeps the sets as reference-data packs |
 | Filing checks | check a job against CEDARS' upload rules before upload | CEDARS' published claims and budget-filing rule files, shipped unchanged and versioned by effective date (`filing_rules.py`); failing records flagged, never blocked; the rule set used recorded in `run_settings.json` | met; multi-file batch upload dropped for ReCET |
@@ -163,7 +163,8 @@ Every module in the package. Paths are relative to `recet/`.
 | `editor.py` | job | small-job table editing: loading, dropdown values, cell checks, saving |
 | `run_poc.py` | pricing | job-level orchestration of every pricing step and the cost tests (the module keeps its proof-of-concept name) |
 | `components.py` | pricing | each ACC component priced on its own (`ElecValue_*`, `GasValue_*`) |
-| `profile8760.py` | pricing | the portfolio's combined 8,760-hour savings profile |
+| `profile8760.py` | pricing | the portfolio's combined 8,760-hour electric profile (kWh and, optionally, undiscounted avoided costs, by PA) |
+| `gas_monthly_profile.py` | pricing | the portfolio's combined monthly gas profile (therms and, optionally, undiscounted avoided costs, by PA) |
 | `pipeline/engine.py` | pricing | the pricing engine: grouped versions and their per-measure references |
 | `pipeline/cost_tests.py` | pricing | program-cost sums and shares, the weighting columns, the gross forms; calls the evaluator for the cost tests |
 | `pipeline/input_streams.py` | pricing | the cost-test set's input streams (OtherBen, OtherCost, TaxCredits in EE-2026; a set's own NEBs): one-time or annual over the life, from Measure columns, and the check of a set's own columns (COST_TESTS.md section 3) |
@@ -359,7 +360,8 @@ prices it on another version within the same run (C3.5). Each ACC's hours follow
      filing_validation_acc<v>.<fmt>     with CEDARS filing checks on: each failing record and rule
      left_out_records_acc<v>.<fmt>      with price what passes, when a record was left out: each one and its format problem
      statewide_reconciliation_acc<v>.<fmt>   with statewide allocation: each allocated field before allocation and by IOU
-     portfolio_8760_acc<v>.<fmt> / portfolio_8760_peaks_acc<v>.<fmt>   with the combined 8,760: hourly net kWh by PA and climate zone, and their peaks
+     portfolio_8760_acc<v>.csv / portfolio_8760_peaks_acc<v>.<fmt>      with the combined 8,760: hourly kWh (and $) by year and PA, and their peaks
+     portfolio_gas_monthly_acc<v>.<fmt>                             with the combined monthly gas profile: therms (and $) by year, month and PA
      preflight.txt / .json / preflight_findings.xlsx      the input check
      run_settings.json                  every setting, file, version and count needed to repeat the run
      log.txt                            the run's log (worker runs only; the web app keeps it beside the run folder)

@@ -15,8 +15,10 @@ Files written to the run folder (`<out_dir>/<run name>_<acc>/`):
   key_metrics_<acc>              the headline results with their definitions, and the main drivers by program, sector and end use (key_metrics.py)
   statewide_reconciliation_<acc> (statewide allocation) each statewide program's allocated fields: total before allocation, each IOU's share, the difference
   components_summary_<acc>.csv   (components mode) portfolio value of each ACC component, with the sum-check against the totals
-  portfolio_8760_<acc>.csv       (combined 8760 mode) the portfolio's hourly net kWh, by PA and climate zone; portfolio_8760_peaks_<acc> each one's peak hours;
-                                 portfolio_8760_unshaped_<acc>.csv lists measures left out
+  portfolio_8760_<acc>.csv       (combined 8,760) one row per year, hour and PA: net and gross kWh, with "costs" the TRC ElecBen / ElecSupplyCost (and
+                                 components), undiscounted; always CSV; portfolio_8760_peaks_<acc> the peak hours; portfolio_8760_unshaped_<acc> measures left out
+  portfolio_gas_monthly_<acc>    (combined monthly gas) one row per year, month and PA: net and gross therms, with "costs" GasBen / GasSupplyCost;
+                                 portfolio_gas_monthly_unshaped_<acc> measures left out
   cet_comparison_*.csv           (when a CET outputs file is given) POC vs CET, per measure and in total
   comparison_<A>_vs_<B>.csv      (compare mode) per-measure and portfolio differences between two ACC versions (see `run_compare`)
 
@@ -71,13 +73,15 @@ class RunConfig:
     reference_dir: str | None = None
     # --- modes
     components: bool = False                 # price each ACC component separately
-    portfolio_8760: bool = False             # combined 8,760 electric load profile
-    profile_years: list[int] = field(default_factory=list)   # calendar years of the combined profile (default: every year the measures cover)
+    portfolio_8760: str = "none"             # combined 8,760 electric load profile (profile8760.py): none | kwh | costs (TRC avoided costs, undiscounted);
+                                             # an old true means kwh. Always every year the measures cover, always CSV
+    portfolio_gas_monthly: str = "none"      # combined monthly gas impact profile (gas_monthly_profile.py): none | therms | costs
+    profile_years: list[int] = field(default_factory=list)   # no effect since 0.1.115 (the profile covers every year); accepted from older job specs
     market_effects: float = 0.0              # CET's Market Effects: 0 or 0.05, applied to benefits AND costs (CET's MEBens and MECost set together)
     include_societal: bool = True            # SCB / SCH (about 15% of the run time)
     emissions: bool = True                   # CO2 / NOx / PM10 columns
     allocate_statewide: bool = False         # split statewide (SW_) programs across the IOUs
-    apply_exclude_from_ce: bool = False      # leave programs flagged Exclude_From_CE out of the portfolio summary (they are still priced)
+    apply_exclude_from_ce: bool = False      # no effect since 0.1.115: the portfolio summary always has the portfolio with and without Exclude_From_CE programs
     base_year: int | None = None             # CET's "First Year" (default: earliest claim year)
     cet_outputs: str | None = None           # a CET *_outputs.csv to compare against
     compare_with: str | None = None          # another ACC version key: run it too and write a per-measure comparison
@@ -91,8 +95,8 @@ class RunConfig:
     filing_year: int | None = None           # the filing's year for the rules that name it (default: each record's claim year; ProgramCost: the earliest)
     output_template: list[str] = field(default_factory=list)   # the measure-level file's columns, in order (output_templates.py); empty = every column
     output_template_name: str = ""           # the template's name, for the record
-    acc_purpose: str = ""                    # what the run is priced for: "" any filing, "claims", or a versions.FILINGS key; records on an ACC that does
-                                             # not normally apply to their program year are flagged (preflight, run_settings.json), never stopped
+    acc_purpose: str = ""                    # no effect since 0.1.115 (accepted from older job specs): records whose own ACCVersion is not the run's ACC
+                                             # are flagged (preflight, run_settings.json), never stopped
     cost_test_set: str = ""                  # the cost-test definition set (cost_test_sets.py): a built-in id ("EE-2026") or a YAML file for an analysis
                                              # run; "" = the set in force for the job's first program year. A filing run takes a published built-in set only
     parquet_row_group: int = 200_000         # rows per row group when a run in parts writes parquet (outputs.TableWriter): bigger compresses better, holds more memory
@@ -113,6 +117,11 @@ class RunConfig:
             from .versions import acc_of_cet_version
             d["settings_from"] = acc_of_cet_version(legacy)
         return cls(**{k: v for k, v in d.items() if k in names})
+
+    def __post_init__(self):
+        from . import gas_monthly_profile, profile8760
+        self.portfolio_8760 = profile8760.mode_of(self.portfolio_8760)            # an old true / false
+        self.portfolio_gas_monthly = gas_monthly_profile.mode_of(self.portfolio_gas_monthly)
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), indent=2)
@@ -377,8 +386,8 @@ DRAFT_LABEL = " (draft)"
 
 
 def is_filing_run(cfg: RunConfig) -> bool:
-    """A run for a filing: CEDARS filing checks, or priced for a filing (no draft ACC; COST_TESTS.md: only a published built-in cost-test set)."""
-    return bool(cfg.filing_validation or cfg.acc_purpose)
+    """A run for a filing: CEDARS filing checks (no draft ACC; COST_TESTS.md: only a published built-in cost-test set)."""
+    return bool(cfg.filing_validation)
 
 
 def resolve_cost_tests(cfg: RunConfig, rep, result: RunResult, log: Log):
@@ -420,8 +429,7 @@ def check_input_columns(result: RunResult, files, log: Log):
 
 def apply_draft(acc, cfg: RunConfig, supplied: bool = False):
     """`acc` labelled as a draft ACC when its electric file is marked draft in the reference folder's manifest (datapack.set_draft), or
-    when `supplied` files are flagged with cfg.acc_draft. A draft is for analysis only: a run asking for CEDARS filing checks or priced for a filing
-    (acc_purpose) is refused (ValueError); any other run carries "(draft)" in the ACC's label, so in Used_ACCVersion and run_settings.json, and a note."""
+    when `supplied` files are flagged with cfg.acc_draft. A draft is for analysis only: a run asking for CEDARS filing checks is refused (ValueError); any other run carries "(draft)" in the ACC's label, so in Used_ACCVersion and run_settings.json, and a note."""
     import dataclasses
     from . import datapack
     info = datapack.file_info(acc.electric) if acc.electric else None
@@ -429,11 +437,56 @@ def apply_draft(acc, cfg: RunConfig, supplied: bool = False):
     if not draft:
         return acc
     where = f"pack {info['pack'].get('version')}" if info and info.get("draft") else "supplied file marked draft"
-    if cfg.filing_validation or cfg.acc_purpose:
-        raise ValueError(f"the {acc.label} is a DRAFT ACC ({where}): it is for analysis runs only, so a run with CEDARS filing checks or priced for a "
-                         "filing is refused. Run it without those options, or use a final ACC.")
+    if cfg.filing_validation:
+        raise ValueError(f"the {acc.label} is a DRAFT ACC ({where}): it is for analysis runs only, so a run with CEDARS filing checks is refused. "
+                         "Run it without them, or use a final ACC.")
     note = f"the {acc.label} is a DRAFT ACC ({where}): for analysis only, never for a filing; every output names it as a draft"
     return dataclasses.replace(acc, label=acc.label + DRAFT_LABEL, notes=[*acc.notes, note])
+
+
+def add_profiles(cfg: RunConfig, measures: pd.DataFrame, priced: pd.DataFrame, meb: float, profiles: dict, log: Log) -> None:
+    """The combined profiles (portfolio_8760, portfolio_gas_monthly) of `measures`, one ACC version's measures priced in `priced`, on the ACC loaded now,
+    added to profiles["elec"] / profiles["gas"]. A measure's dollars follow its split: those with a supply cost go under the supply-cost columns."""
+    from . import gas_monthly_profile, profile8760
+    from .pipeline import gas_avoided_cost, real_avoided_cost_v2
+    quiet = lambda s: None  # noqa: E731
+    if cfg.portfolio_8760 != "none":
+        comps = real_avoided_cost_v2.available_components() if cfg.components else ()
+        p = profile8760.portfolio_profile(measures, cfg.portfolio_8760, components=comps, market_effects_bens=meb, log=quiet,
+                                          supply_ids=set(priced.loc[priced["ElecSupplyCost"] > 0, "CEInputID"]))
+        profiles["elec"] = profiles["elec"].add(p) if "elec" in profiles else p
+    if cfg.portfolio_gas_monthly != "none":
+        comps = gas_avoided_cost.available_components() if cfg.components else ()
+        p = gas_monthly_profile.portfolio_profile(measures, cfg.portfolio_gas_monthly, components=comps, market_effects_bens=meb, log=quiet,
+                                                  supply_ids=set(priced.loc[priced["GasSupplyCost"] > 0, "CEInputID"]))
+        profiles["gas"] = profiles["gas"].add(p) if "gas" in profiles else p
+
+
+def write_profiles(cfg: RunConfig, profiles: dict, run_dir: Path, tag: str, excel, result: RunResult, log: Log) -> None:
+    """The combined profiles' files: the 8,760 always as CSV (zipped when the run zips its CSV), the monthly gas profile in the run's format."""
+    from . import gas_monthly_profile, outputs, profile8760
+    if "elec" in profiles:
+        prof = profiles["elec"]
+        log(f"\n== combined 8,760 electric profile ({cfg.portfolio_8760}), years {profile8760.years_text(prof.years()) or 'none'} ==")
+        result.files["portfolio_8760"] = profile8760.write(prof, run_dir / f"portfolio_8760_{tag}", cfg.output_format)
+        result.files["portfolio_8760_peaks"] = outputs.write_table(profile8760.peaks(prof), run_dir / f"portfolio_8760_peaks_{tag}", cfg.output_format, excel)
+        unshaped = prof.unshaped_table()
+        if len(unshaped):
+            result.files["portfolio_8760_unshaped"] = outputs.write_table(unshaped, run_dir / f"portfolio_8760_unshaped_{tag}", cfg.output_format, excel)
+            log(f"  {unshaped['CEInputID'].nunique():,} measure(s) have no 8,760 shape and are left out (listed in the unshaped table)")
+        for y, s in profile8760.summary(prof).items():
+            log(f"  {y}: {s['in_profile_kwh']:,.0f} net kWh in the profile ({s['unshaped_kwh']:,.0f} kWh of unshaped measures left out); "
+                f"peak hour {s['peak_hour_of_year']} at {s['peak_hour_kwh']:,.0f} kWh")
+    if "gas" in profiles:
+        prof = profiles["gas"]
+        log(f"\n== combined monthly gas profile ({cfg.portfolio_gas_monthly}), years {profile8760.years_text(prof.years()) or 'none'} ==")
+        result.files["portfolio_gas_monthly"] = outputs.write_table(gas_monthly_profile.table(prof), run_dir / f"portfolio_gas_monthly_{tag}",
+                                                                    cfg.output_format, excel)
+        unshaped = prof.unshaped_table()
+        if len(unshaped):
+            result.files["portfolio_gas_monthly_unshaped"] = outputs.write_table(unshaped, run_dir / f"portfolio_gas_monthly_unshaped_{tag}",
+                                                                                 cfg.output_format, excel)
+            log(f"  {unshaped['CEInputID'].nunique():,} measure(s) have no monthly gas profile and are left out (listed in the unshaped table)")
 
 
 def leave_out_failing(cfg: RunConfig, run_dir: Path, tag: str, result: RunResult, log: Log) -> None:
@@ -505,7 +558,7 @@ def run_job(cfg: RunConfig, log: Log = print) -> RunResult:
 
 
 def _run(cfg: RunConfig, acc, run_dir: Path, result: RunResult, tag: str, log: Log, t_start: float, parts, dtypes, values) -> RunResult:
-    from . import components as comp_mod, outputs, profile8760, preflight, progress, run_poc
+    from . import components as comp_mod, outputs, preflight, progress, run_poc
     from .pipeline import emissions, input_streams
     excel = excel_limit(cfg, result, log)
 
@@ -579,7 +632,7 @@ def _run(cfg: RunConfig, acc, run_dir: Path, result: RunResult, tag: str, log: L
     log("\n== pricing (TRC" + (", SCB, SCH" if societal else "") + ", PAC, RIM, bill impacts) ==")
     progress.report("pricing")
     t0 = time.time()
-    parts, em_parts, comp_parts = [], [], []
+    parts, em_parts, comp_parts, profiles = [], [], [], {}
     for k, g in groups.items():
         sub = measures[acc_keys == k].reset_index(drop=True) if len(groups) > 1 else measures
         if g is not acc:
@@ -591,6 +644,7 @@ def _run(cfg: RunConfig, acc, run_dir: Path, result: RunResult, tag: str, log: L
             em_parts.append(emissions.price_emissions(sub, acc_version=g.settings_acc, market_effects_bens=meb))
         if cfg.components:
             comp_parts.append(comp_mod.price_components(sub, acc_version=g.settings_acc, base_year=base_year, market_effects_bens=meb, log=log))
+        add_profiles(cfg, sub, parts[-1], meb, profiles, log)
     if len(groups) > 1:
         runtime.switch_acc(acc)
     res = run_poc.apply_program_costs(pd.concat(parts, ignore_index=True), measures, program, acc_version=acc.settings_acc, base_year=base_year,
@@ -634,21 +688,11 @@ def _run(cfg: RunConfig, acc, run_dir: Path, result: RunResult, tag: str, log: L
     result.files["measure_level"] = writer.close()                   # csv / csv.zip: parquet first (kept for the Results tables), then CSV
     from . import key_metrics
     write_template_files(cfg, writer, key_metrics.sums(frame, result.cost_tests.set if result.cost_tests else None), run_dir, tag, excel, result, log)
-    summary = outputs.summarize(frame, cfg.apply_exclude_from_ce, result.cost_tests.set if result.cost_tests else None)
+    summary = outputs.summarize(frame, cset=result.cost_tests.set if result.cost_tests else None)
     result.files["portfolio_summary"] = outputs.write_table(summary, run_dir / f"portfolio_summary_{tag}", cfg.output_format, excel)
     result.totals = {k: float(v) for k, v in summary.iloc[0].items() if isinstance(v, (int, float)) and k != "measures"}
 
-    if cfg.portfolio_8760:
-        years = cfg.profile_years or profile8760.covered_years(measures) or [base_year]   # blank: every year the measures cover
-        log(f"\n== combined 8,760 electric profile, year(s) {profile8760.years_text(years)} ==")
-        prof, unshaped, psum = profile8760.portfolio_profile(measures, years, log=log)
-        result.files["portfolio_8760"] = outputs.write_table(prof, run_dir / f"portfolio_8760_{tag}", cfg.output_format, excel)
-        result.files["portfolio_8760_peaks"] = outputs.write_table(profile8760.peaks(prof, years), run_dir / f"portfolio_8760_peaks_{tag}", cfg.output_format, excel)
-        if len(unshaped):
-            result.files["portfolio_8760_unshaped"] = outputs.write_table(unshaped, run_dir / f"portfolio_8760_unshaped_{tag}", cfg.output_format, excel)
-        for y, s in psum.items():
-            log(f"  {y}: {s['in_profile_kwh']:,.0f} net kWh in the profile ({s['unshaped_kwh']:,.0f} kWh of unshaped measures left out); "
-                f"peak hour {s['peak_hour_of_year']} at {s['peak_hour_kwh']:,.0f} kWh")
+    write_profiles(cfg, profiles, run_dir, tag, excel, result, log)
 
     if cfg.cet_outputs:
         log(f"\n== comparison with CET outputs {cfg.cet_outputs} ==")

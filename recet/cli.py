@@ -57,14 +57,16 @@ def _add_run_options(ap: argparse.ArgumentParser) -> None:
     g.add_argument("--data-dir", dest="reference_dir", help="reference data folder (the big files); see `recet data status`")
     g = ap.add_argument_group("modes")
     g.add_argument("--components", action="store_true", default=None, help="price every ACC component separately (ElecValue_*/GasValue_* columns)")
-    g.add_argument("--portfolio-8760", action="store_true", default=None, help="write the combined 8,760 electric load profile")
-    g.add_argument("--profile-years", type=int, nargs="+", help="calendar years for the combined profile (default: every year the measures cover)")
+    g.add_argument("--portfolio-8760", nargs="?", const="kwh", choices=["none", "kwh", "costs"], default=None,
+                   help="write the combined 8,760 electric load profile for every year the measures cover, by PA (always CSV): kwh (net and gross kWh; "
+                        "the default with no value) or costs (also the TRC ElecBen / ElecSupplyCost, undiscounted; per component with --components)")
+    g.add_argument("--portfolio-gas-monthly", choices=["none", "therms", "costs"], default=None,
+                   help="write the combined monthly gas impact profile by year, month and PA: therms, or costs (also the TRC GasBen / GasSupplyCost, "
+                        "undiscounted)")
     g.add_argument("--market-effects", type=float, choices=[0.0, 0.05], help="CET Market Effects, applied to benefits and costs: 0 or 0.05")
     g.add_argument("--no-societal", dest="include_societal", action="store_false", default=None, help="skip SCB/SCH (about 3x faster)")
     g.add_argument("--no-emissions", dest="emissions", action="store_false", default=None, help="skip the CO2/NOx/PM10 columns")
     g.add_argument("--allocate-statewide", action="store_true", default=None, help="split statewide (SW_) programs across the IOUs")
-    g.add_argument("--apply-exclude-from-ce", action="store_true", default=None,
-                   help="leave programs flagged Exclude_From_CE in the program metadata out of the portfolio summary (they are still priced)")
     g.add_argument("--base-year", type=int, help="CET's First Year (default: earliest claim year)")
     g.add_argument("--cet-outputs", help="a CET *_outputs.csv to compare against")
     g.add_argument("--compare-with", help="also run this other ACC version (built-in) and write a per-measure comparison")
@@ -76,12 +78,9 @@ def _add_run_options(ap: argparse.ArgumentParser) -> None:
     g.add_argument("--filing-validation", choices=["claims", "budget_filing"], default=None,
                    help="also apply CEDARS' upload checks for that filing and flag the records it would reject or warn on (they are still priced)")
     g.add_argument("--filing-year", type=int, default=None, help="the filing's year for those checks (default: each record's claim year)")
-    from .versions import FILINGS
     g.add_argument("--output-template", dest="output_template_file", metavar="NAME_OR_FILE",
                    help="write only these measure-level columns, in this order: a built-in or saved template's name, or a file (one column per line, or JSON "
                         "{\"name\": ..., \"columns\": [...]}); the field_definitions file defines each one")
-    g.add_argument("--priced-for", dest="acc_purpose", choices=["claims", *FILINGS], default=None,
-                   help="what the run is priced for: flag the records whose ACC does not normally apply to their program year (default: any filing)")
     g.add_argument("--cost-tests", dest="cost_test_set", metavar="ID_OR_FILE",
                    help="the cost-test definition set: a built-in id (`recet cost-tests list`) or a set's YAML file for an analysis run (default: the set "
                         "in force for the job's first program year; a filing run takes a published built-in set only)")

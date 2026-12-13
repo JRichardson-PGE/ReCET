@@ -75,9 +75,6 @@
     <label>Compare with
       <select name="compare_with" id="compare-with"><option value="">(no comparison)</option>{% for a in accs %}<option value="{{ a }}" {% if f.get('compare_with') == a %}selected{% endif %}>{{ acc_labels.get(a, a ~ ' ACC') }}{% if a in ("2020", "2021", "2022") %} (TRC only){% endif %}</option>{% endfor %}</select></label>
     <label>First Year <input type="text" name="base_year" inputmode="numeric" placeholder="earliest claim year" value="{{ f.get('base_year', '') }}"></label>
-    <label><span id="purpose-label">Priced for</span>
-      <select name="acc_purpose" aria-labelledby="purpose-label" aria-describedby="purpose-help">{% for k, t in purposes %}<option value="{{ k }}" {% if f.get('acc_purpose', '') == k %}selected{% endif %}>{{ t }}</option>{% endfor %}</select>
-      <span class="small muted" id="purpose-help">Records on an ACC that does not normally apply to their program year are flagged, not stopped.</span></label>
     <label><span id="cost-tests-label">Cost tests</span>
       <select name="cost_test_set" id="cost-test-set" aria-labelledby="cost-tests-label" aria-describedby="cost-tests-help"><option value="">In force for the first program year</option>{% for c in cost_sets %}<option value="{{ c.id }}" {% if f.get('cost_test_set', '') == c.id %}selected{% endif %}>{{ c.label }}</option>{% endfor %}</select>
       <span class="small muted" id="cost-tests-help">The tests and value streams the run prices. A filing uses a published set; a custom set (a YAML file under Supplied files) is for analysis runs.</span></label>
@@ -130,9 +127,16 @@
   </div>
   <div class="checks">
     <label><input type="checkbox" name="emissions" {% if fresh or f.get('emissions') %}checked{% endif %}> Emissions (CO2, NOx, PM10)</label>
-    <label><input type="checkbox" name="apply_exclude_from_ce" {% if f.get('apply_exclude_from_ce') %}checked{% endif %}> Leave Exclude_From_CE programs out of the portfolio summary</label>
-    <label><input type="checkbox" name="portfolio_8760" {% if f.get('portfolio_8760') %}checked{% endif %}> Combined 8,760 electric load profile for years
-      <input type="text" name="profile_years" class="short" placeholder="every year covered" value="{{ f.get('profile_years', '') }}" aria-label="Years of the combined 8,760 profile"></label>
+  </div>
+  <div class="grid">
+    {% set p8760 = f.get('portfolio_8760') or 'none' %}{% if p8760 is sameas true %}{% set p8760 = 'kwh' %}{% elif p8760 is sameas false %}{% set p8760 = 'none' %}{% endif %}
+    <label class="wide"><span id="p8760-label">Combined 8,760 electric profile</span>
+      <select name="portfolio_8760" aria-labelledby="p8760-label" aria-describedby="p8760-help">{% for o, t in (('none', 'Do Not Create Portfolio 8,760 Electric Impact Profile'), ('kwh', 'Create Portfolio 8,760 Electric Impact Profile for kWh for All years'), ('costs', 'Create Portfolio 8,760 Electric Impact Profile for kWh and Avoided Costs for All years')) %}<option value="{{ o }}" {% if p8760 == o %}selected{% endif %}>{{ t }}</option>{% endfor %}</select>
+      <span class="small muted" id="p8760-help">One row per year, hour and PA: net and gross kWh, and with avoided costs the TRC benefits and supply costs, undiscounted (per ACC component when those are priced). Always CSV. Adds time to the run.</span></label>
+    {% set pgas = f.get('portfolio_gas_monthly') or 'none' %}
+    <label class="wide"><span id="pgas-label">Combined monthly gas profile</span>
+      <select name="portfolio_gas_monthly" aria-labelledby="pgas-label" aria-describedby="pgas-help">{% for o, t in (('none', 'Do Not Create Portfolio Monthly Gas Impact Profile'), ('therms', 'Create Portfolio Monthly Gas Impact Profile for Therms for All years'), ('costs', 'Create Portfolio Monthly Gas Impact Profile for Therms and Avoided Costs for All years')) %}<option value="{{ o }}" {% if pgas == o %}selected{% endif %}>{{ t }}</option>{% endfor %}</select>
+      <span class="small muted" id="pgas-help">One row per year, month and PA: net and gross therms, and with avoided costs the TRC benefits and supply costs, undiscounted. Adds time to the run.</span></label>
   </div>
 </section>
 

@@ -11,7 +11,7 @@ library, and tests/test_worker.py keeps the two in step.
         "measures": "s3://bucket/jobs/0001/Measure.csv",       # or "job_zip" (Measure.csv + ProgramCost.csv, as the web app takes them) or "workbook"
         "programcost": {"uri": "s3://bucket/jobs/0001/ProgramCost.csv", "sha256": "..."}
       },
-      "settings": {"acc_version": "2024", "acc_purpose": "claims"},   # any RunConfig setting that is not a file, folder or name
+      "settings": {"acc_version": "2024", "filing_validation": "claims"},   # any RunConfig setting that is not a file, folder or name
       "packs": {"reference_dir": "/data",                      # default: the worker's reference data folder (RECET_DATA)
                 "files": {"acc/2024/electric_hourly.parquet": {"sha256": "..."}}},   # pinned: refused when the folder's file differs
       "allocation_version": "statewide_factors_20260918",      # the statewide factor table the run must use (built-in name, or a supplied file's SHA-256)

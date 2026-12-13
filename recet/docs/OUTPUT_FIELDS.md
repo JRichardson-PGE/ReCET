@@ -1567,7 +1567,7 @@ SUM over c of GasValue_c = V_gas = GasBen - GasSupplyCost
 The program's row from the program metadata: the CEDARS Programs list built into the package (CEDARS' export of 2026-10-03, 1,416 programs; its `ProgramManager` column,
 which holds staff names, is not included), with the rows of a supplied program-metadata file replacing (same `PrgID`) or extending it. Placed after `CreditedPA`, one
 column per column of the table, prefixed `Prg_`. Text, exactly as in the table. **They change no priced value**: they label the measure, give the summary its
-`program segment` rows, and feed the Exclude_From_CE option.
+`program segment` rows, and its rows with and without the Exclude_From_CE programs.
 
 #### `Prg_MatchedOn`
 
@@ -1632,7 +1632,7 @@ Prg_X = column X of the program-metadata row chosen for the measure (Prg_Matched
 | `Prg_Financing` | `None`, `OBF` or `Other Financing`. | None | OBF |
 | `Prg_ParentProgram` | The parent program, where given. | Residential Programs | Commercial Third Party Programs |
 | `Prg_Exclude_From_Budget` | CEDARS' flag: `True` when the program is left out of budget totals. | False | False |
-| `Prg_Exclude_From_CE` | CEDARS' flag: `True` when the program is left out of cost-effectiveness totals. With **Leave Exclude_From_CE programs out of the portfolio summary** the summary leaves these measures out (2.2). | False | False |
+| `Prg_Exclude_From_CE` | CEDARS' flag: `True` when the program is left out of cost-effectiveness totals. The summary shows the portfolio with and without these measures (2.2). | False | False |
 | `Prg_Exclude_From_Statewide_Flag` | CEDARS' flag: `True` when the program is left out of statewide totals. | False | False |
 
 - Example A, `Prg_ProgramSegment`: the `PRG1` row's `ProgramSegment` = **resource_acquisition**
@@ -1914,7 +1914,7 @@ from the set. EE-2026's input streams are `OtherBen`, `OtherCost` and `TaxCredit
 
 ### 2.2 `portfolio_summary_acc<version>`
 
-One row for the whole job (`group` = `portfolio`), then one row per `IOU_AC_Territory` (`group` = `IOU territory (PA)`), then one per credited PA (`group` = `credited PA`, from `CreditedPA`; left out when there is no `ProgramCost.csv`),
+One row for the whole job (`group` = `portfolio`), the two Exclude_From_CE rows below, then one row per `IOU_AC_Territory` (`group` = `IOU territory (PA)`), then one per credited PA (`group` = `credited PA`, from `CreditedPA`; left out when there is no `ProgramCost.csv`),
 then one per program segment (`group` = `program segment`, from `Prg_ProgramSegment`; `(blank)` for programs with no segment or not in the program metadata),
 then one per program year (`group` = `program year`, from `Used_Year`, the claim year, so a multi-year filing's tests and TSB are given year by year).
 Every number is computed over the measures of the row's group.
@@ -1923,14 +1923,15 @@ The tests are those of the run's cost-test set ([COST_TESTS.md](COST_TESTS.md); 
 EE-2026's. A set with another test `<T>` adds `<T>Ben`, `<T>Cost` and `<T>_ratio` (`<T>Ben / <T>Cost`), and `<T>_NoAdmin_ratio` when `<T>` is a headline
 test with a NoAdmin variant; the ratios come in the set's order, the tests with a NoAdmin variant first (`cost_test_sets.summary_ratios`).
 
-With **Leave Exclude_From_CE programs out of the portfolio summary** (`apply_exclude_from_ce`), the measures whose `Prg_Exclude_From_CE` is `True` are left out of every one
-of those rows and summed in one last row (`group` = `excluded`, `value` = `Exclude_From_CE programs (left out of the rows above)`), so nothing disappears unseen. Without
-it they are counted like every other measure.
+Rows two and three are always the portfolio without the programs whose `Prg_Exclude_From_CE` is `True` (`group` = `without excluded`, `value` = `all
+measures except Exclude_From_CE programs`) and those programs on their own (`group` = `excluded`, `value` = `Exclude_From_CE programs`; 0 measures when none
+is flagged or the job has no program metadata). Every other row counts all measures (Jake, 2026-12-13: both views in every run, so the setting that chose one is
+gone; `apply_exclude_from_ce` is accepted and ignored).
 
 | Field | Meaning and unit | Formula |
 |---|---|---|
-| `group` | The kind of row. Text. | `portfolio`, `IOU territory (PA)`, `credited PA`, `program segment`, `program year` or `excluded` |
-| `value` | The group's value. Text. | `all measures`, the IOU territory (`PGE`, `SCE`, `SDGE`, `SCG`) or the credited PA (any PA of `ProgramCost.csv`, such as a REN or CCA; `SW` for unallocated statewide programs), the segment (for example `resource_acquisition`, `(blank)`), the program year (for example `2028`), or the excluded row's label |
+| `group` | The kind of row. Text. | `portfolio`, `without excluded`, `excluded`, `IOU territory (PA)`, `credited PA`, `program segment` or `program year` |
+| `value` | The group's value. Text. | `all measures`, the IOU territory (`PGE`, `SCE`, `SDGE`, `SCG`) or the credited PA (any PA of `ProgramCost.csv`, such as a REN or CCA; `SW` for unallocated statewide programs), the segment (for example `resource_acquisition`, `(blank)`), the program year (for example `2028`), or the two Exclude_From_CE rows' labels |
 | `measures` | Number of measures in the group. Count. | `COUNT of the measure-level rows in the group` |
 | `ElecBen`, `GasBen`, `WaterEnergyBen`, `OtherBen`, `ElecSupplyCost`, `GasSupplyCost`, `WaterEnergyCost`, `TotalSystemBenefit`, `TRCCost`, `PACCost`, `RIMCost`, `SCBCost`, `SCHCost`, `TRCCostNoAdmin`, `PACCostNoAdmin`, `WeightedProgramCost`, `LifecycleBillReducElec`, `LifecycleBillReducGas`, `PCTBen`, `PCTCost`, `FirstYearBillReducElec`, `FirstYearBillIncrElec`, `FirstYearBillReducGas`, `FirstYearBillIncrGas` | The group's total of the measure-level column of the same name (a column with no values, for example `SCBCost` when SCB/SCH are off, is omitted). $ (`WeightedProgramCost` nominal, the four `FirstYearBill` columns in first-year dollars, the rest PV). | `SUM over the measures of the group of the measure-level column of the same name` |
 | `FirstYearNetElecCO2`, `FirstYearNetGasCO2` | The group's First Year Net Electric CO2 emissions avoided and First Year Net Gas CO2 emissions avoided. Metric Tons. | `SUM over the group of FirstYearNetElecCO2` (and of `FirstYearNetGasCO2`) |
@@ -1971,58 +1972,63 @@ One row per component of each fuel, then a check row per fuel. The measure-level
 - Example A, `GasValue_market`: (the market component is 0.60 of the 1.00 dollars per therm of the TRC row) 0.60 / 1.00 * 3454.0256 = **2,072.42**
 - Example A, `GasValue_co2`: 0.10 / 1.00 * 3454.0256 = **345.40**
 
-### 2.4 `portfolio_8760_acc<version>` (combined 8760 mode)
+### 2.4 `portfolio_8760_acc<version>` (combined 8,760 electric profile)
 
-The portfolio's net electric savings hour by hour, for each requested calendar year `Y` (the "Year(s)" setting, `profile_years`; default every year a measure delivers net kWh in, C16.2).
+Written when the run's combined 8,760 setting (`portfolio_8760`) is `kwh` or `costs` (C16.2). One row per calendar year `Y`, hour and PA, for every year some
+measure of that PA is in service (no year setting: always every year). Always CSV, whatever the run's format (zipped when the run zips its CSV): 30 years of
+four PAs pass Excel's row limit. No climate zone and no total rows: filter or sum the `PA` column.
 
 | Field | Meaning and unit | Formula |
 |---|---|---|
-| `hour_of_year` | The ACC hour index, 1 = 1 January 00:00. 1-8760. | `1 ... 8760` |
-| `datetime` | That index laid on the ACC's calendar `A`: 2018 for the 2024/2026 ACCs, 2020 for the 2021/2022 ACCs, 2025 for the 2020 ACC (every forecast year of an ACC follows one calendar's weekdays, and the shapes are aligned to it; a 2020 calendar includes 29 February and ends on 30 December). Timestamp. | `A-01-01 00:00 plus (hour_of_year - 1) hours` |
-| `net_kwh_<Y>` | The portfolio's net kWh in that hour of calendar year `Y`, all IOUs. Positive = savings, negative = added load. kWh. | `SUM over measures m of weight_m(Y) * shape_m,Y(i)`, `i` = `hour_of_year` |
-| `net_kwh_<Y>_<PA>` | The same for the measures of one IOU territory `PA`. kWh. | the same sum over the measures with `IOU_AC_Territory` = `PA` |
-| `net_kwh_<Y>_CZ<zone>` | The same for the measures of one climate zone: the measure's `AC_Climate_Zone` as filed, `CZ` prepended when it is a bare number (`13` -> `CZ13`; `System` -> `CZSystem`). The zones add up to `net_kwh_<Y>`. kWh. | the same sum over the measures with that `AC_Climate_Zone` |
+| `Year` | The calendar year `Y`. | |
+| `HourOfYear` | The ACC hour index, 1 = 1 January 00:00. 1-8760. | `1 ... 8760` |
+| `DateTime` | That index laid on the ACC's calendar `A`: 2018 for the 2024/2026 ACCs, 2020 for the 2021/2022 ACCs, 2025 for the 2020 ACC (every forecast year of an ACC follows one calendar's weekdays, and the shapes are aligned to it; a 2020 calendar includes 29 February and ends on 30 December). Timestamp. | `A-01-01 00:00 plus (HourOfYear - 1) hours` |
+| `PA` | The measures' `IOU_AC_Territory` (after statewide allocation, the IOU a share was allocated to). Text. | |
+| `Net_kWh` | The PA's net kWh in that hour of year `Y`. Positive = savings, negative = added load. Net includes market effects, as the benefit does. kWh. | `SUM over the PA's measures m in service in quarter q of Y of w_m(q) * Q_m(q) * shape_m(i)`, `i` = `HourOfYear` in `q` |
+| `Gross_kWh` | The same without NTG or market effects. kWh. | the same on `Qg_m(q)` |
+| `Net_ElecBen`, `Gross_ElecBen` | (`costs`) The TRC electric benefit of those kWh in that hour, in dollars of year `Y`, NOT discounted; a measure whose lifetime value is a supply cost adds nothing here. $. | `SUM over the PA's measures with ElecSupplyCost = 0 of w_m(q) * Q_m(q) * shape_m(i) * acc_TRC(Y*, i)` (gross on `Qg_m(q)`) |
+| `Net_ElecSupplyCost`, `Gross_ElecSupplyCost` | (`costs`) The same for the measures whose lifetime electric value is a supply cost (a fuel-substitution measure with a negative value, 1.2), as a positive cost. $. | `- SUM over the PA's measures with ElecSupplyCost > 0 of w_m(q) * Q_m(q) * shape_m(i) * acc_TRC(Y*, i)` |
+| `Net_ElecValue_<c>`, `Gross_ElecValue_<c>` | (`costs` with ACC components priced) The same for one ACC component `c` (as 1.13), signed, every measure: the components add up to `Net_ElecBen - Net_ElecSupplyCost`. $. | `SUM over the PA's measures of w_m(q) * Q_m(q) * shape_m(i) * acc_c(Y*, i)` |
 
 **Where**
 
 ```text
-start_m = Y0 + (q0 - 1) / 4                        the claim quarter as a fraction of a year
-end_m   = start_m + EUL_Yrs
-overlap(A, B) = the length in years of the overlap of the two intervals A and B
-
-if 0 < RUL_Yrs < EUL_Yrs:
-   weight_m(Y) = overlap( [Y, Y+1), [start_m, start_m + RUL_Yrs) ) * AC_Net_kWh_ScaledProfile_1st_Baseline
-                 + overlap( [Y, Y+1), [start_m + RUL_Yrs, end_m) ) * AC_Net_kWh_ScaledProfile_2nd_Baseline
-otherwise:
-   weight_m(Y) = overlap( [Y, Y+1), [start_m, end_m) ) * AC_Net_kWh_ScaledProfile_1st_Baseline
-
-shape_m,Y(i) = the measure's 8,760 shape for hour i, rotated onto the ACC's weekdays (0.6); the same in every year Y
+q          = the calendar quarter of Y that holds hour i (the ACC's quarters, 0.2)
+w_m(q)     = 1 for each quarter of the measure's life from its claim quarter, the last one prorated by the fraction of a fractional EUL (0.2), 0 outside it
+Q_m(q)     = AC_Net_kWh_ScaledProfile_1st_Baseline before the RUL, _2nd_Baseline after, blended in the quarter that holds it (0.4), times (NTGRkWh + MEBens) / NTGRkWh
+Qg_m(q)    = the same quantities divided by NTGRkWh (0 where NTGRkWh is 0)
+shape_m(i) = the measure's 8,760 profile, rotated onto the ACC's weekdays (0.6); a separate 2nd-baseline profile for the 2nd-baseline quarters
+Y*         = the ACC year nearest to Y, as the benefit prices it (0.6)
 ```
 
-`AC_Net_kWh_ScaledProfile_*_Baseline` is the quantity the electric pricing multiplies the profile by (0.5): `AC_Net_kWh_1st_Baseline` (`2nd`) on a share profile, the net kWh
-with installation and realization rates and without market effects (market effects are an accounting adder, not physical savings, so they are
-not in this profile). A measure with no 8,760 profile is left out and listed in 2.5. **Inputs:** the fields of `AC_Net_kWh_1st_Baseline` (0.5), `EUL_Yrs`, `RUL_Yrs`, `ClaimYearQuarter`, `IOU_AC_Territory`,
-the electric-profile fields of `ElecBen`; the "Year(s)" setting.
+Discounted quarter by quarter to the First Year at the PA's rate (0.3), a measure's hours add up to its `ElecBen` or `ElecSupplyCost`, so the file's
+`Net_ElecBen` and `Net_ElecSupplyCost` discounted are the portfolio's `ElecBen` and `ElecSupplyCost` (the tests check it). A measure with no 8,760 profile is
+left out and listed in 2.5. **Inputs:** the fields of `ElecBen` (1.2), `IOU_AC_Territory`; the run's market effects.
 
-- Example A, `net_kwh_2028`: overlap([2028, 2029), [2028.5, 2030.9)) = 0.5, so 0.5 * 34200 / 8760 = **1.9521** kWh in every hour (a flat shape)
-- Example A, `net_kwh_2029`: overlap([2029, 2030), [2028.5, 2030.9)) = 1, so 1 * 34200 / 8760 = **3.9041** kWh in every hour
-- Example A, `net_kwh_2030`: overlap([2030, 2031), [2028.5, 2030.9)) = 0.9, so 0.9 * 34200 / 8760 = **3.5137** kWh in every hour
+- Example A, `Net_kWh`: 2029 Q1 is a whole quarter of its life (claimed 2028Q3, EUL 2.4), so 34200 / 8760 = **3.9041** kWh in its first hour (a flat shape)
+- Example A, `Gross_kWh`: 34200 / 0.8 / 8760 = **4.8801**
+- Example A, `Net_ElecBen`: 34200 / 8760 * 80 / 1000 = **0.31233** dollars of 2029
+- Example A, `Gross_ElecBen`: 34200 / 0.8 / 8760 * 80 / 1000 = **0.39041**
+- Example B, `Net_kWh`: the heat pump adds load (1st baseline in 2029 Q1, 10 * -4000 * 0.75 * 0.9 = -27000 kWh a year) with 5% market effects: -27000 * (0.75 + 0.05) / 0.75 / 8760 = **-3.2877**
+- Example B, `Gross_kWh`: -27000 / 0.75 / 8760 = **-4.1096**
+- Example B, `Net_ElecSupplyCost`: its lifetime value is a supply cost, so 3.2877 * 80 / 1000 = **0.26301**
+- Example B, `Net_ElecBen`: (every hour is under supply cost) 0 * 3.2877 = **0.0**
 
-### 2.4b `portfolio_8760_peaks_acc<version>` (combined 8760 mode)
+### 2.4b `portfolio_8760_peaks_acc<version>` (combined 8,760 electric profile)
 
-The peaks of the combined profile: one row per year `Y` and group, the portfolio first, then each IOU territory, then each climate zone.
+The peaks of the combined profile's net kWh: one row per year `Y` and group, the portfolio (every PA) first, then each PA.
 
 | Field | Meaning and unit | Formula |
 |---|---|---|
-| `year` | The calendar year `Y`. | the "Year(s)" setting |
-| `group`, `value` | `portfolio` / `all measures`, `IOU territory (PA)` / the PA, or `climate zone` / the zone (`CZ13` ...). Text. | |
-| `net_kwh` | The group's net kWh over the year. kWh. | `SUM over hours of the group's column of 2.4` |
-| `peak_hour_of_year`, `peak_datetime`, `peak_kwh` | The hour of the group's largest net savings, on the ACC calendar, and its kWh (its own, non-coincident peak). | `argmax` and `max` of the group's column |
-| `max_added_load_hour_of_year`, `max_added_load_kwh` | The hour of the group's largest added load (most negative hour, from fuel substitution) and its kWh; blank and 0 when no hour is negative. | `argmin` and `min` of the column, when below 0 |
-| `kwh_at_portfolio_peak` | The group's kWh in the portfolio's peak hour (coincident with the portfolio peak). kWh. | the group's column at the portfolio's `peak_hour_of_year` |
-| `share_of_portfolio_peak` | That as a share of the portfolio's peak kWh; the PAs (and the zones) add up to 1. | `kwh_at_portfolio_peak / portfolio peak_kwh` |
+| `year` | The calendar year `Y`. | |
+| `group`, `value` | `portfolio` / `all measures`, or `PA` / the PA. Text. | |
+| `net_kwh` | The group's net kWh over the year. kWh. | `SUM over hours of the group's Net_kWh (2.4)` |
+| `peak_hour_of_year`, `peak_datetime`, `peak_kwh` | The hour of the group's largest net savings, on the ACC calendar, and its kWh (its own, non-coincident peak). | `argmax` and `max` of the group's `Net_kWh` |
+| `max_added_load_hour_of_year`, `max_added_load_kwh` | The hour of the group's largest added load (most negative hour, from fuel substitution) and its kWh; blank and 0 when no hour is negative. | `argmin` and `min`, when below 0 |
+| `kwh_at_portfolio_peak` | The group's kWh in the portfolio's peak hour (coincident with the portfolio peak). kWh. | the group's `Net_kWh` at the portfolio's `peak_hour_of_year` |
+| `share_of_portfolio_peak` | That as a share of the portfolio's peak kWh; the PAs add up to 1. | `kwh_at_portfolio_peak / portfolio peak_kwh` |
 
-The peak is the hour of the largest net savings in the combined profile, not a system-peak definition such as the DEER peak period: use the hourly columns of 2.4 for any
+The peak is the hour of the largest net savings in the combined profile, not a system-peak definition such as the DEER peak period: use the hours of 2.4 for any
 other definition.
 
 ### 2.5 `portfolio_8760_unshaped_acc<version>` (only when some measures have no shape)
@@ -2033,7 +2039,30 @@ The measures left out of the combined profile because they have no 8,760 profile
 |---|---|---|
 | `CEInputID` | The measure. Text. | `CEInputID` |
 | `IOU_AC_Territory`, `AC_Elec_Impact_Profile`, `AC_Elec_Target_Sector`, `AC_Climate_Zone` | The measure's key fields (`AC_Elec_Impact_Profile`: the 2nd-baseline part's own profile when it has one). Text. | the input fields |
-| `kwh_<Y>` | The annual-equivalent net kWh the measure delivers in year `Y`: its share of the "unshaped" total. kWh. | `weight_m(Y)` of 2.4 |
+
+### 2.5b `portfolio_gas_monthly_acc<version>` (combined monthly gas profile)
+
+Written when the combined gas setting (`portfolio_gas_monthly`) is `therms` or `costs` (C16.2b), in the run's own format. One row per calendar year `Y`, month
+and PA, for every year some gas measure of that PA is in service. `portfolio_gas_monthly_unshaped_acc<version>` lists the measures with no monthly gas profile
+(`CEInputID`, `IOU_AC_Territory`, `AC_Gas_Impact_Profile`, `AC_Gas_Target_Sector`).
+
+| Field | Meaning and unit | Formula |
+|---|---|---|
+| `Year`, `Month` | The calendar year and month (1-12). | |
+| `PA` | The measures' `IOU_AC_Territory`. Text. | |
+| `Net_Therms` | The PA's net therms in that month. Net includes market effects, as the benefit does. Therms. | `SUM over the PA's gas measures in service in quarter q of Y of w_m(q) * T_m(q) * share_m(month)` |
+| `Gross_Therms` | The same without NTG or market effects. Therms. | the same on `T_m(q) / ((NTGRTherm + MEBens) / NTGRTherm) / NTGRTherm` |
+| `Net_GasBen`, `Gross_GasBen`, `Net_GasSupplyCost`, `Gross_GasSupplyCost` | (`costs`) The TRC gas value of those therms, in dollars of year `Y`, not discounted, split by the measure's own split as in 2.4. $. | therms `* gas_TRC(Y', month)` |
+| `Net_GasValue_<c>`, `Gross_GasValue_<c>` | (`costs` with ACC components priced) The same for one gas ACC component, signed. $. | therms `* gas_c(Y', month)` |
+
+`T_m(q)` is `AC_Net_Therms_*_Baseline` phased by the RUL (0.4) times `(NTGRTherm + MEBens) / NTGRTherm`; `share_m(month)` the measure's monthly gas profile;
+`Y'` the year clamped to the gas ACC's years. Discounted to the First Year, the dollars add up to `GasBen` and `GasSupplyCost`.
+
+- Example A, `Net_Therms`: 100 * 20 * 0.9 * 0.9 = 1620 net therms a year on a flat monthly profile, so 1620 / 12 = **135.0** in January 2029
+- Example A, `Gross_Therms`: 135 / 0.9 = **150.0**
+- Example A, `Net_GasBen`: 135 * 1.00 = **135.0** (market 0.60, T&D 0.20, CO2 0.10, NOx 0.05, upstream methane 0.03, air quality 0.02 dollars a therm)
+- Example B, `Net_Therms`: 10 * 600 * 0.85 * 0.95 * (0.85 + 0.05) / 0.85 = 5130 therms a year, a sixth of them in January on its winter-only profile: 5130 / 6 = **855.0**
+- Example B, `Net_GasBen`: 855 * 0.90 = **769.5** (commercial market 0.50 a therm)
 
 ### 2.6 `cet_comparison_measures_acc<version>` and `cet_comparison_summary_acc<version>` (with a CET outputs file)
 
@@ -2081,7 +2110,7 @@ source, water and gas measure counts, ACC year ranges), then every finding as `E
 `no_gas_profile`) and examples (for `loose_profile_match`: end use | IOU | the AC_Elec_Target_Sector given). Finding codes: `file_missing`, `no_delimiter`, `too_many_records` (the job has more records than the record cap, `max_records`, 2,000,000 by default; nothing else is checked), `not_pipe_delimited` (info: the file is comma- or tab-delimited and was read as such), `missing_columns`, `missing_descriptive_column` (warning: `MeasDescription` or `Sector` left out, read as blank),
 `missing_optional_column`, `blank_id`, `duplicate_id`, `bad_claim_year_quarter`, `bad_iou`, `non_numeric`, `blank_required_value` (a numeric field CET requires is blank), `negative_life` (`EUL_Yrs` or `RUL_Yrs` below 0), `rul_above_eul` (`RUL_Yrs` greater than `EUL_Yrs`), `outside_cet_range`, `rul_not_below_eul` (warning: `RUL_Yrs` equals `EUL_Yrs`), `measures_without_program_costs` (warning: measures whose `PrgID` has no `ProgramCost.csv` row, priced with no program costs), `program_costs_without_measures` (warning: `ProgramCost.csv` rows whose `PrgID` has no measures, with the nominal dollars no cost test includes; C17 item 11), `inputs_unreadable`,
 `no_program_costs`, `statewide_program_costs`, `bad_acc_version`, `acc_version_file_missing`, `no_electric_profile`, `no_electric_profile_2nd`, `no_parent_profile` (a true-up's parent profile matched nothing, C21), `parent_2nd_without_parent`, `loose_profile_match`, `kwh_per_unit_profile` (info: priced on an already-scaled kWh-per-unit profile), `zero_net_profile_water`, `no_profile_library`, `no_water_profile`, `no_gas_profile`, `bad_gas_sector`, `unknown_settings_version`, `before_acc_horizon`,
-`beyond_acc_horizon`, `acc_not_for_program_year` (warning: records priced on an ACC that is not the one for their program year and the filing they are priced for; section 2.9b), `acc_unreadable`, `program_costs_unreadable` (a job checked in parts could not read `ProgramCost.csv`), and from the program metadata `program_not_in_metadata`, `claim_outside_program_years` (claim year before `StartYear` or after `EndYear`),
+`beyond_acc_horizon`, `acc_not_the_runs` (warning: records whose own `ACCVersion` is not the run's ACC; section 2.9b), `acc_unreadable`, `program_costs_unreadable` (a job checked in parts could not read `ProgramCost.csv`), and from the program metadata `program_not_in_metadata`, `claim_outside_program_years` (claim year before `StartYear` or after `EndYear`),
 `program_closed` (status `closed` or `closure_pending`), `program_excluded_from_ce` and `program_pa_differs` (the `ProgramCost.csv` `PA` differs from the list's `PA`),
 and with CEDARS filing checks `cet_reject` (warning: the records failing one rule CEDARS rejects on, the message starting with the rule's ID), `cet_warning` (the same for a
 CEDARS warning rule) and `cet_rule_not_checked` (info: a rule ReCET could not check, and why). With filing checks on, `outside_cet_range` is not reported: the spec's ranges are
@@ -2118,19 +2147,18 @@ Everything needed to reproduce the run.
 | `notes` | Notes on the run, when there are any (for example a TRC-only ACC's blank societal columns, or Excel output written as CSV). |
 | `filing_validation` | With CEDARS filing checks: the rule set used (`rule_set`, `label`, `effective_date`), its number of rules, rejects and warnings, and the CEDARS files it was read from. |
 | `cost_tests` | The cost-test definition set the run priced on ([COST_TESTS.md](COST_TESTS.md)): `id`, `workstream`, `version`, `label`, `draft`, `source` (`built-in` or the supplied file's path), `sha256` (of the set's file), `program_years` (the years it is in force for), `tests`, `used_label` (what `Used_CostTestSet` says), `chosen` (`run option`, or the program year whose set was taken by default) and any `warnings` (a draft set, a set not in force for the job's program years). |
-| `acc_check` | The ACC check: `purpose` and its `label` (what the run is priced for), the number of `measures`, how many were `flagged` (priced on an ACC that does not normally apply to their program year) and `not_checked`, and `by_acc_and_year`: one row per ACC version and program year with its `measures`, `status` (`ok`, `flagged` or `not checked`) and `expected_accs`. |
+| `acc_check` | The ACC check: the run's ACC year (`acc`) and its `label`, the number of `measures`, how many were `flagged` (priced on another ACC, their own `ACCVersion`), and `by_acc_and_year`: one row per ACC version and program year with its `measures`, `status` (`ok`, `flagged` or `not checked`) and `expected_accs` (the run's ACC). |
 
 ### 2.9b The ACC check
 
-Whether the ACC a measure was priced on normally applies to its program year (its claim year), for what the run is priced for (the run setting
-`acc_purpose`, "Priced for"). The ACC is the measure's `ACCVersion`, else the run's. Which ACCs apply comes from the table of budget filings and the ACC that
-prices each (`versions.BUDGET_FILING_ACC`, from CET's "Program year assignment to CET avoided cost version" table through 2027, then the schedule of
-expected filings): for *Quarterly Claims*, the ACC of the program year's final budget filing (one ACC per year, `versions.claims_acc`); for a named filing, that
-filing's ACC within its program years. *Any filing* (the default) does not check the ACC: every record is `not checked` and nothing is flagged. It changes no priced value: a flagged measure is still priced on its ACC.
+Whether each measure is priced on the run's ACC (Jake, 2026-12-13). A measure is priced on its own `ACCVersion` when it names one, else on the run's ACC
+(`acc_version`); one whose `ACCVersion` names another ACC is still priced on it and is flagged, never stopped. For a filing on the CEDARS platform the run's ACC
+is the filing's own (its budget filing setup, or its claim year's ACC). The built-in table of which ACC applies to which filing (`versions.BUDGET_FILING_ACC`)
+is help only (New run's "Which ACC applies to my filing?"); it no longer flags anything, and the old `acc_purpose` setting ("Priced for") is accepted and ignored.
 
-A measure is `ok` if the ACC normally applies to its program year, flagged if it does not, and `not checked` if the run is for *Any filing*, the table says nothing about the year (before 2020, after
-the last filing, or claims after 2035), or the version is a label that names no ACC year. The flagged measures are in the input check (`acc_not_for_program_year`:
-preflight.txt, and each record in the Cells sheet of `preflight_findings.xlsx`), and `run_settings.json` counts them by ACC and program year (`acc_check`, 2.9).
+A measure is `ok` when its ACC is the run's, `flagged` when it is another ACC, and `not checked` when the version is a label that names no ACC year. The
+flagged measures are in the input check (`acc_not_the_runs`: preflight.txt, and each record's `ACCVersion` cell in the Cells sheet of
+`preflight_findings.xlsx`), and `run_settings.json` counts them by ACC and program year (`acc_check`, 2.9).
 
 ### 2.9c `cost_tests.yaml`
 
