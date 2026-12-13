@@ -48,7 +48,7 @@ def test_run_parameters_validation(tmp_path):
     pd.DataFrame({"PA": ["PGE"], "DiscountRateAnnual": [0.08]}).to_csv(tmp_path / "short.csv", index=False)
     with pytest.raises(overrides.OverrideError, match="missing column"):
         overrides.load_run_parameters(tmp_path / "short.csv")
-    t, notes = overrides.load_run_parameters(templates.write_template("run-parameters", tmp_path / "tpl.csv", "2026"))
+    t, notes = overrides.load_run_parameters(templates.write_template("run-parameters", tmp_path / "tpl.csv", "2026", example=True))
     assert list(t.index) == ["PGE", "SCE", "SDGE", "SCG"] and not notes and t.loc["PGE", "DiscountRateAnnual"] == pytest.approx(0.0766)
 
 
@@ -162,11 +162,11 @@ def test_workbook_sheets_feed_the_run(tmp_path):
 
 
 def test_workbook_reads_cells_as_cet_text(tmp_path):
-    wbp = templates.write_template("workbook", tmp_path / "job.xlsx", "2026")
+    wbp = templates.write_template("workbook", tmp_path / "job.xlsx", "2026", example=True, sheets=["Measure", "ProgramCost", "RunParameters", "SWAllocation", "Programs"])
     out = workbook.extract(wbp, tmp_path / "x")
     m = pd.read_csv(out["measures"], sep="|", dtype=str, keep_default_na=False)
     assert m.loc[0, "AC_Climate_Zone"] == "13" and m.loc[0, "ClaimYearQuarter"] == "2028Q3" and m.loc[0, "NumUnits"] == "100"
-    assert set(out) == {"measures", "programcost", "run_parameters_file", "sw_factors_file", "programs_file"}      # empty profile sheets count as not given
+    assert set(out) == {"measures", "programcost", "run_parameters_file", "sw_factors_file", "programs_file"}
     assert workbook._text(13.0) == "13" and workbook._text(0.6) == "0.6" and workbook._text(None) == "" and workbook._text(True) == "1"
 
 

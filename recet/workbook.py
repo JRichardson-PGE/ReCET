@@ -6,9 +6,11 @@ Sheets (names are matched ignoring case, spaces and underscores; any other sheet
   ProgramCost     optional   the CET ProgramCost.csv columns
   RunParameters   optional   run parameters (discount rates, base year, gas CO2) per PA        -> overrides.load_run_parameters
   SWAllocation    optional   statewide allocation factors                                      -> overrides.load_sw_factors
-  GasProfiles     optional   gas monthly profiles (Profile, Month, Impact)                     -> overrides.load_user_gas_profiles
+  GasProfilesMonthly    optional   gas monthly profiles (Profile, Month, Impact)               -> overrides.load_user_gas_profiles
   Programs        optional   program metadata (CEDARS Programs list layout)                    -> programs.load_programs
-  Profiles8760    optional   8,760 electric profiles (long format; Excel holds about 119 profile x zone blocks at most)   -> overrides.load_user_profiles
+  ElectricProfiles8760  optional   8,760 electric profiles (long format; Excel holds about 119 profile x zone blocks at most)   -> overrides.load_user_profiles
+
+GasProfilesMonthly and ElectricProfiles8760 were GasProfiles and Profiles8760 before 0.1.111; the old names are still read (ALIASES).
 
 A sheet with a header row but no data rows counts as not given. The ACC files are not workbook sheets (an hourly electric ACC is millions of rows): supply them as
 separate files. `extract()` writes each sheet that has data as the file the rest of the program already reads (Measure and ProgramCost as CET's pipe-delimited
@@ -28,11 +30,12 @@ SHEETS = {  # canonical sheet name -> (RunConfig field, file written, kind)
     "ProgramCost": ("programcost", "ProgramCost.csv", "cet"),
     "RunParameters": ("run_parameters_file", "run_parameters.csv", "csv"),
     "SWAllocation": ("sw_factors_file", "sw_allocation_factors.csv", "csv"),
-    "GasProfiles": ("profiles_gas_file", "gas_monthly_profiles.csv", "csv"),
+    "GasProfilesMonthly": ("profiles_gas_file", "gas_monthly_profiles.csv", "csv"),
     "Programs": ("programs_file", "programs.csv", "csv"),
-    "Profiles8760": ("profiles_8760_file", "electric_8760_profiles.csv", "csv"),
+    "ElectricProfiles8760": ("profiles_8760_file", "electric_8760_profiles.csv", "csv"),
 }
-_KEY = {re.sub(r"[\s_]", "", k).lower(): k for k in SHEETS}
+ALIASES = {"GasProfiles": "GasProfilesMonthly", "Profiles8760": "ElectricProfiles8760"}  # the sheets' names before 0.1.111, still read
+_KEY = {re.sub(r"[\s_]", "", k).lower(): k for k in SHEETS} | {re.sub(r"[\s_]", "", k).lower(): v for k, v in ALIASES.items()}
 
 
 class WorkbookError(ValueError):

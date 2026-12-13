@@ -256,7 +256,7 @@ The JSON key is the name in `RunConfig`; command-line flags override a settings 
 
 ## 4. Supplied input files
 
-Templates for each: GUI **Template...** buttons or `recet template ...`. Matching rules (a match *replaces* the built-in item, a non-match *adds* one) are in [INPUT_FORMATS.md](INPUT_FORMATS.md).
+Templates for each: GUI **Template...** buttons or `recet template ...` (blank, header rows only; `--example` for a few rows of made-up data). Matching rules (a match *replaces* the built-in item, a non-match *adds* one) are in [INPUT_FORMATS.md](INPUT_FORMATS.md).
 
 ### 4.1 8,760-hour electric profiles (CSV or Parquet, long format)
 
@@ -318,7 +318,7 @@ One row per `(utility, class, cost_test, scc, year)`; dollar columns are **$/the
 ### 4.5 Run parameters (CSV, Parquet or xlsx)
 
 The built-in run parameters are the RunParameters table (section 6). A supplied file replaces them for the PAs it lists; other PAs keep the built-in values. The template
-(`recet template run-parameters`) is the built-in rows of the chosen ACC version.
+(`recet template run-parameters --example`) is the built-in rows of the chosen ACC version; the blank template is the header row.
 
 | Column | Type / unit | Required | Description |
 |---|---|---|---|
@@ -357,8 +357,8 @@ a sheet with only a header row counts as not given.
 | `RunParameters` | no | section 4.5 |
 | `SWAllocation` | no | section 4.6 |
 | `Programs` | no | section 4.8 |
-| `GasProfiles` | no | section 4.2 |
-| `Profiles8760` | no | section 4.1 (Excel fits about 119 profile x zone blocks) |
+| `GasProfilesMonthly` | no | section 4.2 (named `GasProfiles` before 0.1.111; still read) |
+| `ElectricProfiles8760` | no | section 4.1 (Excel fits about 119 profile x zone blocks; named `Profiles8760` before 0.1.111; still read) |
 
 Cells are read as CET text: a whole number without decimals (`13`, not `13.0`), other numbers exactly, empty cells blank, `TRUE`/`FALSE` as `1`/`0`; no cell may contain `|`.
 The ACC files are not sheets: supply them as separate files.

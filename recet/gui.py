@@ -287,7 +287,7 @@ class App:
         for value, text in (("excel", "Excel job workbook (.xlsx)"), ("csv", "CET files (Measure.csv, ProgramCost.csv)")):
             ttk.Radiobutton(modes, text=text, value=value, variable=self.input_mode, command=self._show_input_mode).pack(side="left", padx=(0, 18))
         excel = self._file_row(f, 1, "Job workbook (.xlsx)", "workbook", template="workbook", types=[("Excel workbook", "*.xlsx *.xlsm"), ("All files", "*.*")])
-        hint = ttk.Label(f, text="Sheets: Measure, ProgramCost, RunParameters, SWAllocation, Programs, GasProfiles, Profiles8760. A file chosen on the Supplied "
+        hint = ttk.Label(f, text="Sheets: Measure, ProgramCost, RunParameters, SWAllocation, Programs, GasProfilesMonthly, ElectricProfiles8760. A file chosen on the Supplied "
                                  "inputs tab wins over its sheet.", style="Hint.TLabel")
         hint.grid(row=2, column=1, columnspan=4, sticky="w", pady=(0, 6))
         csv = self._file_row(f, 3, "Measure.csv", "measures", types=[("CET Measure.csv", "*.csv *.txt"), ("All files", "*.*")])

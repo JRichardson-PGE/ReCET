@@ -3,6 +3,17 @@
 ReCET's releases, newest first. Each entry says what changed, why, and how it was checked; the version is `recet/__init__.py`'s `__version__`.
 Releases before 0.1.31 are not recorded here.
 
+- 0.1.111 (2026-12-13, Jake): blank and example templates, and clearer profile names. Every template now comes blank, with its header rows only (the
+  workbook's Measure and ProgramCost sheets lose their yellow example row, its RunParameters sheet and the run-parameters file their built-in rows;
+  `sw-factors` and `programs` keep the built-in table, to edit), or, with `--example` (`write_template(..., example=True)`), with an example job in it:
+  five made-up measures of one program (a lighting retrofit, an air conditioner on the example 8,760 profile, a fuel substitution, a boiler replaced
+  early, with two baselines, on the example gas profile, and a water-saving measure; `templates.EXAMPLE_MEASURES`), their program costs, the ACC
+  version's built-in run parameters, the example profiles (`example_8760_profile`, `example_gas_profile`) and, for the ACC files, a slice of the ACC.
+  A new `programcost` template is the ProgramCost.csv header. `write_workbook_template` takes `sheets`, the data sheets to include. The workbook's
+  profile sheets are renamed `ElectricProfiles8760` (was `Profiles8760`) and `GasProfilesMonthly` (was `GasProfiles`); the old names are still read
+  (`workbook.ALIASES`). Checked by tests/test_example_templates.py: a blank workbook has no data rows, the example passes the input checks and its two
+  measures on the example profiles price, the old sheet names still read. For the CEDARS platform's New run, which offers a blank and an example of
+  the job workbook and the job zip.
 - 0.1.110 (2026-12-13, Jake): price what passes, an option (`RunConfig.price_what_passes`, `--price-what-passes`, any job spec's settings). Off, as
   before and as in CET, any record-level format problem stops the run. On, the records with one are left out and the rest are priced: a blank or
   repeated CEInputID (every copy of a repeated one), a ClaimYearQuarter not like 2028Q1, an IOU_AC_Territory not one of the four, a non-numeric value, a

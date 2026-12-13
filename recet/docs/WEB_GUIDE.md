@@ -15,8 +15,8 @@ changes your password and turns the email about your finished runs on or off (se
 Open **New run**.
 
 1. **Name** (optional). A blank name becomes the input file's name and the ACC version, for example `my_job · 2026 ACC`.
-2. **Inputs.** Either a **job workbook** (.xlsx) with a `Measure` sheet and, optionally, `ProgramCost`, `RunParameters`, `SWAllocation`, `GasProfiles`,
-   `Profiles8760` and `Programs` sheets, or **CET files in a .zip**: `Measure.csv` and, optionally, `ProgramCost.csv`, exactly as CET takes them (a CSV on
+2. **Inputs.** Either a **job workbook** (.xlsx) with a `Measure` sheet and, optionally, `ProgramCost`, `RunParameters`, `SWAllocation`, `GasProfilesMonthly`,
+   `ElectricProfiles8760` and `Programs` sheets, or **CET files in a .zip**: `Measure.csv` and, optionally, `ProgramCost.csv`, exactly as CET takes them (a CSV on
    its own is not accepted). Each upload has a **template** link beside it. **Optional supplied files** replace the built-in 8,760 electric profiles, gas
    monthly profiles, run parameters, statewide allocation factors or program metadata for this run only; their layouts are in
    [Input formats](INPUT_FORMATS.md). **CET outputs to compare against** takes a CET run's `*_outputs.csv`: the run then compares its results
