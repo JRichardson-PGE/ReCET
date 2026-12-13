@@ -711,24 +711,24 @@ A measure whose sector has no schedule mapping, or a year outside the schedule's
 Scaling by market effects matches CET exactly (every `BillReduc` of CET job 121841 is (NTG + 0.05) / NTG times job 121842's).
 
 Example A (single baseline, `EUL_Yrs` 2.4: `ny` = 3, `floor_rul` = 2, `yr1` = 4, so the last, partial year has `wt` = 0.4 and is discounted by `Raf^6`). `RateE` for 2028 / 2029 / 2030 is
-0.406249518 / 0.418437003 / 0.430990113 $ per kWh and `RateG` is 2.815469667 / 2.899933757 / 2.986931770 $ per therm:
+0.389630494 / 0.401319409 / 0.413358991 $ per kWh and `RateG` is 3.089147424 / 3.181821847 / 3.277276503 $ per therm:
 
-- Example A, `LifecycleBillReducElec`: 34200 * 0.406249518 + 34200 * 0.418437003 / 1.0766^1 + 0.4 * 34200 * 0.430990113 / 1.0766^6 = **30,972.49**
+- Example A, `LifecycleBillReducElec`: 34200 * 0.389630494 + 34200 * 0.401319409 / 1.0766^1 + 0.4 * 34200 * 0.413358991 / 1.0766^6 = **29,705.46**
 - Example A, `LifecycleBillIncrElec`: not a fuel-substitution measure, so 0 = **0.00**
-- Example A, `LifecycleBillReducGas`: 1620 * 2.815469667 + 1620 * 2.899933757 / 1.0766^1 + 0.4 * 1620 * 2.986931770 / 1.0766^6 = **10,167.71**
+- Example A, `LifecycleBillReducGas`: 1620 * 3.089147424 + 1620 * 3.181821847 / 1.0766^1 + 0.4 * 1620 * 3.277276503 / 1.0766^6 = **11,156.06**
 - Example A, `LifecycleBillIncrGas`: not a fuel-substitution measure, so 0 = **0.00**
 
 Example B (`EUL_Yrs` 2.5, `RUL_Yrs` 1.125: `ny` = 3, `floor_rul` = 1, `b` = 0.125 so the boundary year 2029 is 12.5% 1st baseline and 87.5% 2nd baseline, `wt` = 0.5 for 2030, `yr1` = 4). `RateE` for 2028 / 2029 / 2030
-is 0.426280328 / 0.439068738 / 0.452240800 and `RateG` is 1.485816933 / 1.530391441 / 1.576303184. Example B has 5% market effects, so the streams are scaled by `fe` and `ft`. The
+is 0.418953948 / 0.431522566 / 0.444468243 and `RateG` is 2.066333376 / 2.128323377 / 2.192173078. Example B has 5% market effects, so the streams are scaled by `fe` and `ft`. The
 measure adds electric load, so `PV_elec` is negative:
 
 - Check, electric streams of example B: -27000 * (0.75 + 0.05) / 0.75 = **-28,800** (1st baseline; the 2nd, -16875, becomes -18,000)
 - Check, gas streams of example B: 4845 * (0.85 + 0.05) / 0.85 = **5,130** (1st baseline; the 2nd, 3230, becomes 3,420)
-- Check, `PV_elec` of example B: -28800 * 0.426280328 + (0.125 * -28800 + 0.875 * -18000) * 0.439068738 / 1.0766^5 + 0.5 * -18000 * 0.452240800 / 1.0766^6 = **-20,764.86**
-- Example B, `LifecycleBillReducElec`: max(0, PV_elec) with PV_elec = -20764.86, so 0 = **0.00**
-- Example B, `LifecycleBillIncrElec`: max(0, -PV_elec) = **20,764.86**
-- Check, `PV_gas` of example B: 5130 * 1.485816933 + (0.125 * 5130 + 0.875 * 3420) * 1.530391441 / 1.0766^5 + 0.5 * 3420 * 1.576303184 / 1.0766^6 = **13,198.20**
-- Example B, `LifecycleBillReducGas`: max(0, PV_gas) with PV_gas = 13198.20 = **13,198.20**
+- Check, `PV_elec` of example B: -28800 * 0.418953948 + (0.125 * -28800 + 0.875 * -18000) * 0.431522566 / 1.0766^5 + 0.5 * -18000 * 0.444468243 / 1.0766^6 = **-20,407.98**
+- Example B, `LifecycleBillReducElec`: max(0, PV_elec) with PV_elec = -20407.98, so 0 = **0.00**
+- Example B, `LifecycleBillIncrElec`: max(0, -PV_elec) = **20,407.98**
+- Check, `PV_gas` of example B: 5130 * 2.066333376 + (0.125 * 5130 + 0.875 * 3420) * 2.128323377 / 1.0766^5 + 0.5 * 3420 * 2.192173078 / 1.0766^6 = **18,354.80**
+- Example B, `LifecycleBillReducGas`: max(0, PV_gas) with PV_gas = 18354.80 = **18,354.80**
 - Example B, `LifecycleBillIncrGas`: max(0, -PV_gas), and PV_gas is positive, so 0 = **0.00**
 
 #### `LifecycleBillReducElecGross`, `LifecycleBillIncrElecGross`, `LifecycleBillReducGasGross`, `LifecycleBillIncrGasGross`
@@ -749,14 +749,14 @@ the Reduc / Incr split and PV(s1, s2, rate): exactly as for LifecycleBillReducEl
 
 The gross streams are the net streams of the entry above divided by `NTG + MEB` (example A: 0.8 electric, 0.9 gas; example B: 0.75 + 0.05 and 0.85 + 0.05):
 
-- Example A, `LifecycleBillReducElecGross`: 42750 * 0.406249518 + 42750 * 0.418437003 / 1.0766^1 + 0.4 * 42750 * 0.430990113 / 1.0766^6 = **38,715.61**
+- Example A, `LifecycleBillReducElecGross`: 42750 * 0.389630494 + 42750 * 0.401319409 / 1.0766^1 + 0.4 * 42750 * 0.413358991 / 1.0766^6 = **37,131.82**
 - Example A, `LifecycleBillIncrElecGross`: not a fuel-substitution measure, so 0 = **0.00**
-- Example A, `LifecycleBillReducGasGross`: 1800 * 2.815469667 + 1800 * 2.899933757 / 1.0766^1 + 0.4 * 1800 * 2.986931770 / 1.0766^6 = **11,297.45**
+- Example A, `LifecycleBillReducGasGross`: 1800 * 3.089147424 + 1800 * 3.181821847 / 1.0766^1 + 0.4 * 1800 * 3.277276503 / 1.0766^6 = **12,395.62**
 - Example A, `LifecycleBillIncrGasGross`: not a fuel-substitution measure, so 0 = **0.00**
-- Check, `PV_elec_gross` of example B: -36000 * 0.426280328 + (0.125 * -36000 + 0.875 * -22500) * 0.439068738 / 1.0766^5 + 0.5 * -22500 * 0.452240800 / 1.0766^6 = **-25,956.07**
-- Example B, `LifecycleBillReducElecGross`: max(0, PV_elec_gross) with PV_elec_gross = -25956.07, so 0 = **0.00**
-- Example B, `LifecycleBillIncrElecGross`: max(0, -PV_elec_gross) = **25,956.07**
-- Example B, `LifecycleBillReducGasGross`: 5700 * 1.485816933 + (0.125 * 5700 + 0.875 * 3800) * 1.530391441 / 1.0766^5 + 0.5 * 3800 * 1.576303184 / 1.0766^6 = **14,664.66**
+- Check, `PV_elec_gross` of example B: -36000 * 0.418953948 + (0.125 * -36000 + 0.875 * -22500) * 0.431522566 / 1.0766^5 + 0.5 * -22500 * 0.444468243 / 1.0766^6 = **-25,509.97**
+- Example B, `LifecycleBillReducElecGross`: max(0, PV_elec_gross) with PV_elec_gross = -25509.97, so 0 = **0.00**
+- Example B, `LifecycleBillIncrElecGross`: max(0, -PV_elec_gross) = **25,509.97**
+- Example B, `LifecycleBillReducGasGross`: 5700 * 2.066333376 + (0.125 * 5700 + 0.875 * 3800) * 2.128323377 / 1.0766^5 + 0.5 * 3800 * 2.192173078 / 1.0766^6 = **20,394.22**
 - Example B, `LifecycleBillIncrGasGross`: max(0, -PV_gas_gross), and PV_gas_gross is positive, so 0 = **0.00**
 
 #### `FirstYearBillReducElec`, `FirstYearBillIncrElec`, `FirstYearBillReducGas`, `FirstYearBillIncrGas`, `FirstYearBillReducElecGross`, `FirstYearBillIncrElecGross`, `FirstYearBillReducGasGross`, `FirstYearBillIncrGasGross`
@@ -781,16 +781,16 @@ FY_elec, FY_gas: FY of the streams of PV_elec, PV_gas (net) or PV_elec_gross, PV
 The lifecycle sum discounts a boundary year by `Raf ^ (j + yr1)` (CET's own exponent); a first-year value is not discounted, so that factor is not applied here.
 **Inputs:** as for `LifecycleBillReducElec` ... `LifecycleBillIncrGas` (net) and `LifecycleBillReducElecGross` ... (gross).
 
-- Example A, `FirstYearBillReducElec`: 34200 * 0.406249518 = **13,893.73**
-- Example A, `FirstYearBillReducGas`: 1620 * 2.815469667 = **4,561.06**
-- Example A, `FirstYearBillReducElecGross`: 42750 * 0.406249518 = **17,367.17**
-- Example A, `FirstYearBillReducGasGross`: 1800 * 2.815469667 = **5,067.85**
+- Example A, `FirstYearBillReducElec`: 34200 * 0.389630494 = **13,325.36**
+- Example A, `FirstYearBillReducGas`: 1620 * 3.089147424 = **5,004.42**
+- Example A, `FirstYearBillReducElecGross`: 42750 * 0.389630494 = **16,656.70**
+- Example A, `FirstYearBillReducGasGross`: 1800 * 3.089147424 = **5,560.47**
 - Example A, `FirstYearBillIncrElec`: not a fuel-substitution measure, so 0 = **0.00**
-- Example B, `FirstYearBillIncrElec`: max(0, 28800 * 0.426280328) (`RUL_Yrs` 1.125, so the first year is all 1st baseline) = **12,276.87**
+- Example B, `FirstYearBillIncrElec`: max(0, 28800 * 0.418953948) (`RUL_Yrs` 1.125, so the first year is all 1st baseline) = **12,065.87**
 - Example B, `FirstYearBillReducElec`: the first-year electric value is negative, so 0 = **0.00**
-- Example B, `FirstYearBillReducGas`: 5130 * 1.485816933 = **7,622.24**
-- Example B, `FirstYearBillIncrElecGross`: 36000 * 0.426280328 = **15,346.09**
-- Example B, `FirstYearBillReducGasGross`: 5700 * 1.485816933 = **8,469.16**
+- Example B, `FirstYearBillReducGas`: 5130 * 2.066333376 = **10,600.29**
+- Example B, `FirstYearBillIncrElecGross`: 36000 * 0.418953948 = **15,082.34**
+- Example B, `FirstYearBillReducGasGross`: 5700 * 2.066333376 = **11,778.10**
 
 ### 1.6 Societal (SB = Base, SH = High) and societal-rate columns
 
@@ -1169,10 +1169,10 @@ RIMCost        = LifecycleBillReducElec + LifecycleBillReducGas + PACCost
 
 **Inputs:** the bill-impact columns of 1.5 and the inputs of `PACCost`.
 
-- Example A, `RIMCostNoAdmin`: 30972.4907 + 10167.7073 + 5856.6364 = **46,996.83**
-- Example A, `RIMCost`: 30972.4907 + 10167.7073 + 8785.4865 = **49,925.68**
-- Example B, `RIMCostNoAdmin`: 0.0000 + 13198.1966 + 17544.1265 = **30,742.32**
-- Example B, `RIMCost`: 0.0000 + 13198.1966 + 19301.4366 = **32,499.63**
+- Example A, `RIMCostNoAdmin`: 29705.4552 + 11156.0593 + 5856.6364 = **46,718.15**
+- Example A, `RIMCost`: 29705.4552 + 11156.0593 + 8785.4865 = **49,647.00**
+- Example B, `RIMCostNoAdmin`: 0.0000 + 18354.8010 + 17544.1265 = **35,898.93**
+- Example B, `RIMCost`: 0.0000 + 18354.8010 + 19301.4366 = **37,656.24**
 
 #### `SCBCostNoAdmin`, `SCBCost`, `SCBCostGross`, `SCHCostNoAdmin`, `SCHCost`, `SCHCostGross`
 
@@ -1279,12 +1279,12 @@ RIMRatioNoAdmin = RIMBen / RIMCostNoAdmin
 **Inputs:** the four benefit columns of `B`, `LifecycleBillIncrElec`, `LifecycleBillIncrGas`, `RIMCost` and `RIMCostNoAdmin`.
 
 - Example A, `RIMBen`: 9486.1908 + 0.00 + 0.00 = **9,486.19**
-- Example B, `RIMBen`: 7310.5647 + 20764.8592 + 0.00 = **28,075.42**
+- Example B, `RIMBen`: 7310.5647 + 20407.9785 + 0.00 = **27,718.54**
 
-- Example A, `RIMRatio`: (9486.1908 + 0.00 + 0.00) / 49925.6844 = **0.1900**
-- Example A, `RIMRatioNoAdmin`: (9486.1908 + 0.00 + 0.00) / 46996.8343 = **0.2018**
-- Example B, `RIMRatio`: (7310.5647 + 20764.8592 + 0.00) / 32499.6332 = **0.8639**
-- Example B, `RIMRatioNoAdmin`: (7310.5647 + 20764.8592 + 0.00) / 30742.3231 = **0.9132**
+- Example A, `RIMRatio`: (9486.1908 + 0.00 + 0.00) / 49647.0010 = **0.1911**
+- Example A, `RIMRatioNoAdmin`: (9486.1908 + 0.00 + 0.00) / 46718.1509 = **0.2031**
+- Example B, `RIMRatio`: (7310.5647 + 20407.9785 + 0.00) / 37656.2376 = **0.7361**
+- Example B, `RIMRatioNoAdmin`: (7310.5647 + 20407.9785 + 0.00) / 35898.9275 = **0.7721**
 
 #### `SCBBen`, `SCBRatio`, `SCBRatioNoAdmin`, `SCHBen`, `SCHRatio`, `SCHRatioNoAdmin`
 
@@ -1339,12 +1339,12 @@ PCTRatio = PCTBen / PCTCost
 **Where** `PVF = Rqf ^ Qm` is the participant-cost discount factor of `RebatesandIncentsPV` (1.5): the claim quarter at the primary quarterly rate.
 **Inputs:** the columns named in the formula and their inputs; no program costs.
 
-- Example A, `PCTBen`: 38715.6133 + 11297.4525 + 5776.6364 + 500 / 1.0386667225 = **56,271.09**
+- Example A, `PCTBen`: 37131.8190 + 12395.6215 + 5776.6364 + 500 / 1.0386667225 = **55,785.46**
 - Example A, `PCTCost`: 13478.8183 + 5776.6364 + 0.00 + 0.00 = **19,255.45**
-- Example A, `PCTRatio`: 56271.0886 / 19255.4547 = **2.9223**
-- Example B, `PCTBen`: 0.00 + 14664.6629 + 13246.3327 + 1000 / 1.01915 = **28,892.21**
-- Example B, `PCTCost`: 47421.2222 + 13246.3327 + 25956.0741 + 0.00 = **86,623.63**
-- Example B, `PCTRatio`: 28892.2054 / 86623.6290 = **0.3335**
+- Example A, `PCTRatio`: 55785.4632 / 19255.4547 = **2.8971**
+- Example B, `PCTBen`: 0.00 + 20394.2233 + 13246.3327 + 1000 / 1.01915 = **34,621.77**
+- Example B, `PCTCost`: 47421.2222 + 13246.3327 + 25509.9731 + 0.00 = **86,177.53**
+- Example B, `PCTRatio`: 34621.7659 / 86177.5281 = **0.4017**
 
 ### 1.11 Emissions
 
@@ -1821,7 +1821,7 @@ Computed from CET's own cost, allocation and discounted-savings columns, each re
 
 - Example A, `LevTRCCost`: 20916.4229 * 0.615790 / 75126.3265 = **0.171446**
 - Example A, `LevPACCostNoAdmin`: 5856.6364 * 0.615790 / 75126.3265 = **0.048005**
-- Example A, `LevRIMCost`: 49925.6844 * 0.615790 / 75126.3265 = **0.409227**
+- Example A, `LevRIMCost`: 49647.0010 * 0.615790 / 75126.3265 = **0.406943**
 - Example B, `LevTRCCost`: 60271.7921 * 0 / -53693.9950 = **0.000000**
 
 #### `LevNetBenTRCElec`, `LevNetBenTRCGas`, `LevNetBenTRCElecNoAdmin`, `LevNetBenTRCGasNoAdmin`, `LevNetBenPACElec`, `LevNetBenPACGas`, `LevNetBenPACElecNoAdmin`, `LevNetBenPACGasNoAdmin`, `LevNetBenRIMElec`, `LevNetBenRIMGas`
@@ -1842,7 +1842,7 @@ Computed from CET's own columns, each reproduces CET's on every measure of CET j
 - Example A, `LevNetBenTRCGas`: (3454.0256 - 20916.4229 * (1 - 0.615790)) / 3558.6155 = **-1.287659**
 - Example A, `LevNetBenPACGasNoAdmin`: (3454.0256 - 5856.6364 * (1 - 0.615790)) / 3558.6155 = **0.338290**
 - Example B, `LevNetBenTRCGas`: (6990.5647 - 60271.7921 * (1 - 0)) / 9826.0534 = **-5.422444**
-- Example B, `LevNetBenRIMGas`: (6990.5647 - 32499.6332 * (1 - 0)) / 9826.0534 = **-2.596065**
+- Example B, `LevNetBenRIMGas`: (6990.5647 - 37656.2376 * (1 - 0)) / 9826.0534 = **-3.120853**
 
 ### 1.17 A true-up against its parent's profile (`AC_Elec_Impact_Profile_Parent`, `AC_Elec_Impact_Profile_Parent_2nd_Baseline`)
 
@@ -1950,7 +1950,7 @@ Each `SUM` is over the group's measures. A ratio is omitted when a column it nee
 - Example A, `TRC_ratio`: (5841.4973 + 3454.0256 + 30.6679 + 160.00 + 400.00) / 20916.4229 = **0.4727**
 - Example A, `PAC_ratio`: (5841.4973 + 3454.0256 + 30.6679 + 160.00) / 8785.4865 = **1.0798**
 - Example A, `TRCBen`: `SUM` of one row = **9,886.19**
-- Example B, `RIM_ratio`: (0.0000 + 6990.5647 + 0.0000 + 320.00 + 20764.8592 + 0.00) / 32499.6332 = **0.8639**
+- Example B, `RIM_ratio`: (0.0000 + 6990.5647 + 0.0000 + 320.00 + 20407.9785 + 0.00) / 37656.2376 = **0.7361**
 - Example B, `SCB_ratio`: (0.00 + 8827.1057 + 0.00 + 320.00) / 60501.5955 = **0.1512**
 - Example B, `TotalSystemBenefit`: `SUM` of one row = **3,012.77**
 
@@ -2406,21 +2406,21 @@ refer to.
 | `GrossMeasCostPV` | 19255.5 | 60667.6 |
 | `ExcessIncentivesPV` | 0 | 0 |
 | `GrossParticipantCostAdjustedPV` | 13478.8 | 50454.6 |
-| `LifecycleBillReducElec` | 30972.5 | 0 |
-| `LifecycleBillIncrElec` | 0 | 20764.9 |
-| `LifecycleBillReducGas` | 10167.7 | 13198.2 |
+| `LifecycleBillReducElec` | 29705.5 | 0 |
+| `LifecycleBillIncrElec` | 0 | 20408.0 |
+| `LifecycleBillReducGas` | 11156.1 | 18354.8 |
 | `LifecycleBillIncrGas` | 0 | 0 |
-| `LifecycleBillReducElecGross` | 38715.6 | 0 |
-| `LifecycleBillIncrElecGross` | 0 | 25956.1 |
-| `LifecycleBillReducGasGross` | 11297.5 | 14664.7 |
+| `LifecycleBillReducElecGross` | 37131.8 | 0 |
+| `LifecycleBillIncrElecGross` | 0 | 25510.0 |
+| `LifecycleBillReducGasGross` | 12395.6 | 20394.2 |
 | `LifecycleBillIncrGasGross` | 0 | 0 |
-| `FirstYearBillReducElec` | 13893.7 | 0 |
-| `FirstYearBillIncrElec` | 0 | 12276.9 |
-| `FirstYearBillReducGas` | 4561.06 | 7622.24 |
+| `FirstYearBillReducElec` | 13325.4 | 0 |
+| `FirstYearBillIncrElec` | 0 | 12065.9 |
+| `FirstYearBillReducGas` | 5004.42 | 10600.29 |
 | `FirstYearBillIncrGas` | 0 | 0 |
-| `FirstYearBillReducElecGross` | 17367.2 | 0 |
-| `FirstYearBillIncrElecGross` | 0 | 15346.1 |
-| `FirstYearBillReducGasGross` | 5067.85 | 8469.16 |
+| `FirstYearBillReducElecGross` | 16656.7 | 0 |
+| `FirstYearBillIncrElecGross` | 0 | 15082.3 |
+| `FirstYearBillReducGasGross` | 5560.47 | 11778.10 |
 | `FirstYearBillIncrGasGross` | 0 | 0 |
 | `ElecBen_SB` | 6688.34 | 0 |
 | `ElecBen_SH` | 7296.37 | 0 |
@@ -2501,14 +2501,14 @@ refer to.
 | `LevPACCostNoAdmin` | 0.0480052 | 0 |
 | `LevNetBenPACElecNoAdmin` | 0.0297504 | 0 |
 | `LevNetBenPACGasNoAdmin` | 0.33829 | -1.07404 |
-| `RIMBen` | 9486.19 | 28075.4 |
-| `RIMCost` | 49925.7 | 32499.6 |
-| `RIMCostNoAdmin` | 46996.8 | 30742.3 |
-| `RIMRatio` | 0.190006 | 0.863869 |
-| `RIMRatioNoAdmin` | 0.201847 | 0.91325 |
-| `LevRIMCost` | 0.409227 | 0 |
-| `LevNetBenRIMElec` | -0.331471 | 0 |
-| `LevNetBenRIMGas` | -4.41968 | -2.59606 |
+| `RIMBen` | 9486.19 | 27718.5 |
+| `RIMCost` | 49647.0 | 37656.2 |
+| `RIMCostNoAdmin` | 46718.2 | 35898.9 |
+| `RIMRatio` | 0.191073 | 0.736094 |
+| `RIMRatioNoAdmin` | 0.203052 | 0.772127 |
+| `LevRIMCost` | 0.406943 | 0 |
+| `LevNetBenRIMElec` | -0.329187 | 0 |
+| `LevNetBenRIMGas` | -4.38959 | -3.12085 |
 | `SCBBen` | 11198.2 | 9147.11 |
 | `SCBCost` | 21173 | 60501.6 |
 | `SCBCostNoAdmin` | 18220.9 | 58730.3 |
@@ -2521,9 +2521,9 @@ refer to.
 | `SCHCostGross` | 22558.4 | 68624.9 |
 | `SCHRatio` | 0.591741 | 0.176458 |
 | `SCHRatioNoAdmin` | 0.687614 | 0.181741 |
-| `PCTBen` | 56271.1 | 28892.2 |
-| `PCTCost` | 19255.5 | 86623.6 |
-| `PCTRatio` | 2.92235 | 0.333537 |
+| `PCTBen` | 55785.5 | 34621.8 |
+| `PCTCost` | 19255.5 | 86177.5 |
+| `PCTRatio` | 2.89713 | 0.401749 |
 | `LevBenElec` | 0.0777557 | 0 |
 | `LevBenGas` | 0.970609 | 0.711432 |
 | `FirstYearGrossKWh` | 43006.5 | -36054 |

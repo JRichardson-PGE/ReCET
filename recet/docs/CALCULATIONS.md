@@ -198,15 +198,19 @@ version**. The packaged tables are CET exports, whose `Version` column uses CET'
 |---|---|---|---|---|---|
 | CET Avoided Cost Version | 2021 | 2022 | 2024 | 2026 | 2028 |
 | Rows read (CET's `Version` column) | 2021 | 2022 | 2024 | 2026 | 2027 |
+| Retail rate rows read | 2021 | 2022 | 2024 | 2026 | 2028 |
 
 (from each version's release date in RunParameters `AvoidedCostVersion`; the older versions 2018-2020 map to the 2017-2019 ACCs, which are not built in).
-The 2026 ACC is CET's Avoided Cost Version 2028, which has no rows in the CET tables ReCET ships (copied from CET 25.1). Its tables are read from the rows labeled Version 2027
+The 2026 ACC is CET's Avoided Cost Version 2028, which has no rows in the CET tables ReCET ships (copied from CET 25.1) other than the retail rates. Its other tables are read from the rows labeled Version 2027
 (`AvoidedCostVersion` 5/25/2026), which CET added as a corrected Version 2026 for the 2024 ACC; in every packaged table they hold the same values as
-Version 2026. The discount rates, base year and
+Version 2026. The **retail rates** are the exception: CEDARS published CET Version 2028 rates with the 2026 ACC in December 2026 (electric and gas
+rates and both sector mappings), so the 2026 ACC's bill impacts (C9) read the Version 2028 rate rows, and the rate tables' Version 2027 rows are not read. The discount rates, base year and
 `CO2Gas` (the RunParameters table) are the **run parameters**; a supplied run-parameters file replaces them for the PAs it lists. A built-in ACC uses its own tables, and a new
 ACC label borrows the tables of the ACC version you name (default: the newest built-in). The primary rate is `DiscountRateAnnual` (PG&E 7.66%, SCE 7.65%, SCG 7.38%,
 SDG&E 7.36%, the same in every built-in ACC); the societal rate `DiscountRateAnnual_SCT` is 5.03% for every utility. `BaseYear`: 2020 (2020 ACC), 2021 (2021 ACC), 2022 (2022 ACC),
-2024 (2024 and 2026 ACCs). The electric rate schedules have no SCG rows for the 2020, 2021 and 2022 ACCs, so SCG bill impacts are not priced on those versions.
+2024 (2024 and 2026 ACCs). SCG sells no electricity and SCE no gas, so an SCG measure's electric bill is priced on SCE's electric rates and an SCE measure's gas
+bill on SCG's gas rates, on every ACC (`cet_tables/rate_stand_ins.csv`; C9). CET instead copies the rows (its SCG electric rows equal SCE's, its SCE gas rows SCG's)
+and has no copies for the 2022 ACC and earlier, so before 0.1.114 those bills were blank on those versions.
 
 **C3.4 TRC-only ACCs.** The 2020, 2021 and 2022 ACCs have no Societal Cost Test avoided costs (no SCT rows in any of the three files, and no air quality adder). A run on them prices
 TRC, PAC and RIM as usual and leaves every SCT Base / SCT High column (`*_SB`, `*_SH`, `SCB*`, `SCH*`) blank, with a note in the log and `run_settings.json`. The same
@@ -474,6 +478,14 @@ All of these match CET's own columns to the cent with 0% and 5% market effects (
 The ratepayer bill change for RIM. Unlike C5 it is **annual**, not quarterly, and uses CET's retail rate schedules: `RateE` ($/kWh) for the schedule that (`PA`, `AC_Elec_Target_Sector`) maps to, and `RateG` ($/therm) for
 (`PA`, `AC_Gas_Target_Sector`). Like the benefits it uses `NTG + MEB` (CalcCE prices the bill on `Qty x (NTGRkWh + MEBens)` and `(NTGRThm + MEBens)`), and the measure-level
 `RateScheduleElec` / `RateScheduleGas` columns are not read.
+
+**Which rates.** The rows of the run's ACC (C3.3: the 2026 ACC reads CET Version 2028), for the utility that sells the fuel: an SCG measure's electric bill uses
+SCE's rates and an SCE measure's gas bill SCG's (the stand-ins in `cet_tables/rate_stand_ins.csv`). The sector is mapped through the measure's own utility's
+mapping when it has the sector (SCG's electric mapping has `Office` and `Retail`, SCE's does not), else through the stand-in's. Sector and schedule names match
+ignoring case, as CET's SQL joins do (CET's Version 2028 PG&E rates call two schedules `AGRICULTURAL` and `COMMERCIAL` while its mapping says `Agricultural`).
+A run can be given its own rates (`rates_file`, INPUT_FIELDS 4.9): the supplied rows of an (ACC, utility) replace that table's built-in rows, and
+`run_settings.json` and the worker's `receipt.json` record, per ACC and table, which utilities' rows were supplied (`rates`). The CEDARS platform passes each
+utility's published rate set this way.
 
 With `yr1 = Y0 - BaseYear` (RunParameters `BaseYear` of the ACC version, C3.3: 2020, 2021, 2022, or 2024 for the 2024 and 2026 ACCs), `E = EUL`, `R = RUL`, `full = floor(E)`, `rem = E - full`, `n = full + 1 if rem > 1e-9 else full`:
 
@@ -975,7 +987,7 @@ Sums: `V_elec` = 5,841.50, `V_gas` = 3,454.03, `V_water` = 30.67. (Row 0: 34,200
 **C6 / C7 / C8 / C9.** Not a fuel-substitution measure, so `ElecBen` = `V_elec`, `GasBen` = `V_gas`, all supply costs 0; `Wt1 > 0` so `WaterEnergyBen` = `V_water`. `OtherBen` = 100 x (0.8) x (0 + 0 + 2) = 160; `OtherCost` = 100 x 0.8 x 1 = 80; `TaxCredits` = 100 x 0.8 x 5 = 400.
 Qm = (2028 - 2028) x 4 + 2 = 2, `PVF` = 1.01915^2 = 1.038667. `IncentsDI` = 100 x 40 = 4,000, `Rebates` = 2,000, so `RebatesandIncentsPV` = 6,000 / 1.038667 = 5,776.64. `GrossMeasCostPV` = 100 x 200 / 1.038667 = 19,255.4;
 excess = pos(4,000 / 1.038667 - 19,255.4) = 0; `GrossParticipantCostPV` = 19,255.4 - 5,776.64 = 13,478.82; `NetParticipantCostPV` = 0.9 x 13,478.82 = 12,130.94. Bill impact (C9): yr1 = 4, floor_rul = 2, boundary share 1, three billed years;
-`RateE` = 0.406249518 / 0.418437003 / 0.430990113 $/kWh for 2028 / 2029 / 2030, so `LifecycleBillReducElec` = 34,200 x 0.406249518 + 34,200 x 0.418437003 / 1.0766 + 0.4 x 34,200 x 0.430990113 / 1.0766^6 = 13,893.73 + 13,292.5 + 3,786.6 = 30,972.49.
+`RateE` = 0.389630494 / 0.401319409 / 0.413358991 $/kWh for 2028 / 2029 / 2030, so `LifecycleBillReducElec` = 34,200 x 0.389630494 + 34,200 x 0.401319409 / 1.0766 + 0.4 x 34,200 x 0.413358991 / 1.0766^6 = 13,325.36 + 12,748.58 + 3,631.51 = 29,705.46.
 
 **C11 / C12.** One measure, so its share is 1: `WeightedBenefits` = 1, `WeightedProgramCost` = 2,000 + 1,000 = 3,000; `SumCostsNPV` = 2,000 + 1,000 / 1.0766 = 2,928.85.
 `TotalSystemBenefit` = (5,841.50 + 3,454.03 + 30.67 + 160) - (0 + 0 + 0 + 80) = 9,406.19. `PACCostNoAdmin` = 5,776.64 + 80 = 5,856.64; `PACCost` = 2,928.85 + 5,856.64 = 8,785.49.
@@ -992,12 +1004,12 @@ excess = pos(4,000 / 1.038667 - 19,255.4) = 0; `GrossParticipantCostPV` = 19,255
 | `OtherBen` | 160.00 | `PACCost` | 8,785.49 |
 | `OtherCost` | 80.00 | `TRCCostNoAdmin` | 17,987.57 |
 | `TaxCredits` | 400.00 | `TRCCost` | 20,916.42 |
-| `RebatesandIncentsPV` | 5,776.64 | `RIMCost` | 49,925.68 |
+| `RebatesandIncentsPV` | 5,776.64 | `RIMCost` | 49,647.00 |
 | `GrossParticipantCostPV` | 13,478.82 | `SCBCost` | 21,172.997 |
 | `NetParticipantCostPV` | 12,130.94 | `SCHCost` | 21,172.997 |
-| `LifecycleBillReducElec` | 30,972.49 | `TRCRatio` | 0.4727 |
-| `LifecycleBillReducGas` | 10,167.71 | `PACRatio` | 1.0798 |
-| `ElecBen_SB` | 6,688.34 | `RIMRatio` | 0.1900 |
+| `LifecycleBillReducElec` | 29,705.46 | `TRCRatio` | 0.4727 |
+| `LifecycleBillReducGas` | 11,156.06 | `PACRatio` | 1.0798 |
+| `ElecBen_SB` | 6,688.34 | `RIMRatio` | 0.1911 |
 | `ElecBen_SH` | 7,296.37 | `SCBRatio` | 0.5289 |
 | `GasBen_SB` | 4,314.29 | `SCHRatio` | 0.5917 |
 | `GasBen_SH` | 5,033.34 | `FirstYearNetElecCO2` | 6.84 |

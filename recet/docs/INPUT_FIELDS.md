@@ -219,6 +219,7 @@ The JSON key is the name in `RunConfig`; command-line flags override a settings 
 | `run_parameters_file` | Run parameters | `--run-parameters` | none | Run parameters per PA (section 4.5): a listed PA's discount rates, base year and gas CO2 replace the built-in values for this run. |
 | `programs_file` | Program metadata | `--programs` | none | Program metadata in the CEDARS Programs list layout (section 4.8): a `PrgID` replaces the built-in row, a new one is added. |
 | `programs_replace` | (none) | `--programs-replace` | off | The `programs_file` table is the whole program table: the built-in CEDARS Programs list is not used, so a `PrgID` the file leaves out is not found (its Prg_ columns are blank and preflight warns `program_not_in_metadata`). The file may then have no rows. This is how a caller with its own program registry runs: the CEDARS platform passes the registry's programs with this on, on ReCET's engine and on a CET replica, and the worker's `receipt.json` records `programs.mode` "replace" (else "merge"). Needs `programs_file`. |
+| `rates_file` | Retail rates | `--rates` | none | Retail rates (section 4.9): the supplied rows of an (ACC, utility) replace that table's built-in rows for this run; the rest stay built in. The CEDARS platform passes each utility's published rate set this way, and `run_settings.json` / `receipt.json` record it (`rates`). |
 | `sw_factors_file` | SW allocation factors | `--sw-factors` | none | Statewide allocation factors (section 4.6): a (`Year`, `ProgramID`) row replaces the built-in row, a new one is added. Used only with `allocate_statewide`. |
 | `sw_factors_replace` | (none) | `--sw-factors-replace` | off | The `sw_factors_file` table is the whole factor table: no built-in row is used, so a (`Year`, `ProgramID`) the file leaves out is not allocated. This is how a caller pins an allocation version: the CEDARS platform passes the version's full table with this on, and the worker's `receipt.json` records `allocation.mode` "replace" (else "merge"). Needs `sw_factors_file`. |
 | `profiles_8760_file`, `profiles_gas_file` | 8,760 electric profiles, Gas monthly profiles | `--profiles-8760`, `--profiles-gas` | none | Supplied profile files; a match replaces the library profile, a non-match is added. |
@@ -379,6 +380,24 @@ built-in table replaces that row as a whole; any other row is added (with `progr
 | `Resource_Flag`, `NonResource_Flag`, `Deemed_Flag`, `Custom_Flag`, `Upstream_Flag`, `Midstream_Flag`, `Downstream_Flag`, `Audit_Flag`, `Exclude_From_Budget`, `Exclude_From_Statewide_Flag` | flag | no | Carried. |
 | `Exclude_From_CE` | flag | no | Used by `apply_exclude_from_ce`. |
 
+### 4.9 Retail rates (xlsx, zip, CSV or Parquet)
+
+CET's four rate tables (C9), any of them: a workbook with sheets `ElectricRates`, `GasRates`, `ElectricMapping`, `GasMapping` (or CET's names, `E3RateScheduleElec` ...),
+a zip of CSVs with those names, or one table, told apart by its columns. The template (`recet template rates --acc 2026`) is an ACC's built-in rates. For each
+table, the supplied rows of an (`ACC`, `PA`) replace that table's built-in rows of the same (`ACC`, `PA`). Names match ignoring case. A mapping that names a
+schedule with no rates in the file is noted (those sectors get no bill impact). Blank, non-numeric or negative rates, a missing year and a repeated key stop the run.
+
+| Column | Table | Type / unit | Required | Description |
+|---|---|---|---|---|
+| `ACC` | all | ACC year | no | The ACC the row is for (2020, 2021, 2022, 2024, 2026). Without it, CET's `Version` column is read as CET's avoided-cost version (the 2026 ACC's rates are Version 2028, rows of versions that hold no ACC's rates are left out); a table with neither is for the run's ACC. |
+| `PA` | all | text | yes | The utility (`PGE`, `SCE`, `SCG`, `SDGE`), matched to the measure's `IOU_AC_Territory`. SCG's electric and SCE's gas bills use SCE's and SCG's rows. |
+| `Schedule` | all | text | yes | The rate schedule (CET's `GasRateSchedule` accepted in the gas mapping). |
+| `Year` | rates | calendar year | yes | The year the rate applies to. |
+| `RateE` | electric rates | $/kWh | yes | The retail electric rate. |
+| `RateG` | gas rates | $/therm | yes | The retail gas rate. |
+| `TargetSector` | electric mapping | text | yes | An `AC_Elec_Target_Sector` value; the measure's electric bill uses this schedule. |
+| `GasSector` | gas mapping | text | yes | An `AC_Gas_Target_Sector` value; the measure's gas bill uses this schedule. |
+
 ## 5. Reference data files (the large files)
 
 Kept in the *reference data folder* (GUI box, `--data-dir`, `RECET_DATA`, or `recet data set-dir`), not in the package. `recet data status` lists what is found.
@@ -406,7 +425,8 @@ ReCET's names drop the `E3` prefix of the CET tables they copy; the CET name is 
 | `cet_tables/combustion_type.parquet` (CombustionType; CET `E3CombustionType`) | `LookupCode` (= `CombustionType`), `NOx` (per therm) | Gas NOx factor (C14.3). |
 | `cet_tables/rate_schedule_elec.parquet` (RateScheduleElec; CET `E3RateScheduleElec`) | `PA`, `Version`, `Year`, `Schedule`, `RateE` ($/kWh) | Retail electric rates by year (C9). |
 | `cet_tables/rate_schedule_elec_mapping.parquet` (RateScheduleElecMapping; CET `E3RateScheduleElecMapping`) | `PA`, `Version`, `TargetSector`, `Schedule` | Maps a target sector to its schedule. |
-| `cet_tables/rate_schedule_gas.parquet`, `rate_schedule_gas_mapping.parquet` (RateScheduleGas, RateScheduleGasMapping; CET `E3RateScheduleGas`, `E3RateScheduleGasMapping`) | `PA`, `Version`, `Year`, `Schedule`, `RateG` ($/therm); `GasSector`, `GasRateSchedule` | The same for gas. |
+| `cet_tables/rate_schedule_gas.parquet`, `rate_schedule_gas_mapping.parquet` (RateScheduleGas, RateScheduleGasMapping; CET `E3RateScheduleGas`, `E3RateScheduleGasMapping`) | `PA`, `Version`, `Year`, `Schedule`, `RateG` ($/therm); `GasSector`, `GasRateSchedule` | The same for gas. The four rate tables include CET's Version 2028 rows, published by CEDARS with the 2026 ACC (C3.3). |
+| `cet_tables/rate_stand_ins.csv` | `PA`, `Fuel`, `RatesOf` | SCG electric bills use SCE's rates, SCE gas bills SCG's (C9). |
 | `gas_savings_profiles.csv` | `Profile`, `Month`, `Impact` | The library of gas monthly profiles (C4.3). |
 | `acc/2020/gas_components.parquet`, `acc/2021/gas_components.parquet`, `acc/2022/gas_components.parquet`, `acc/2024/gas_components.parquet`, `acc/2026/gas_components.parquet` | the gas ACC layout of section 4.4 | The five gas ACCs, extracted from E3's workbooks (2020, 2021 and 2022: TRC only). |
 | `statewide_allocation/statewide_factors_20260918.csv` | `Year`, `ProgramID`, `PercentElectric`, `<IOU>GasFactor`, `<IOU>ElectricFactor`, `<IOU>WeightedFactor` for PGE, SDGE, SCE, SCG | The IOU shares of each statewide program (C15). |

@@ -65,6 +65,7 @@ class RunConfig:
     sw_factors_file: str | None = None       # statewide allocation factors: a (Year, ProgramID) row replaces the built-in row, a new one is added
     sw_factors_replace: bool = False         # the supplied factors are the whole table (the built-in rows are not used); a pinned allocation version
     programs_file: str | None = None         # program metadata (CEDARS Programs list layout): a PrgID replaces the built-in row, a new one is added
+    rates_file: str | None = None            # retail rates (CET's four rate tables, overrides.load_rates): a supplied (ACC, PA) replaces that table's built-in rows
     programs_replace: bool = False           # the supplied program table is the whole table (the built-in CEDARS Programs list is not used); a program registry
     normalize_profiles: bool = True          # rescale supplied profiles that do not sum to 1 (else it is an error)
     # --- where the big reference files are
@@ -211,8 +212,17 @@ def prepare(cfg: RunConfig, run_dir: Path, log: Log):
         for n in notes:
             log(f"note: {n}")
     progs = load_programs(cfg, log)
+    rates = None
+    if cfg.rates_file:
+        rates, notes = overrides.load_rates(cfg.rates_file)
+        rates = overrides.fill_rate_acc(rates, acc.settings_acc)
+        for k, t in rates.items():
+            given = ", ".join(f"{a} ACC {pa}" for a, pa in sorted(set(zip(t["ACC"].astype(int), t["PA"]))))
+            log(f"loaded supplied retail rates, {k.replace('_', ' ')}: {len(t):,} row(s) replacing the built-in rows of {given}")
+        for n in notes:
+            log(f"note: {n}")
     runtime.apply(acc, user_profiles=user_profiles, user_gas_profiles=user_gas, run_parameters=run_params, sw_factors=sw, programs=progs,
-                  reference_dir=cfg.reference_dir, sw_factors_replace=cfg.sw_factors_replace, programs_replace=cfg.programs_replace)
+                  reference_dir=cfg.reference_dir, sw_factors_replace=cfg.sw_factors_replace, programs_replace=cfg.programs_replace, rates=rates)
     return acc, user_profiles, user_gas
 
 
@@ -291,12 +301,18 @@ def write_settings(cfg: RunConfig, acc, run_dir: Path, result: RunResult, t_star
         "reference_dir": {"path": str(paths.reference_dir() or ""), "source": paths.reference_dir_source(), "files": ref},
         "supplied_files": {k: {"path": v, "size": _size(v)} for k, v in (("workbook", cfg.workbook), ("profiles_8760", cfg.profiles_8760_file),
                                                                        ("profiles_gas", cfg.profiles_gas_file), ("run_parameters", cfg.run_parameters_file),
-                                                                       ("sw_factors", cfg.sw_factors_file), ("programs", cfg.programs_file),
+                                                                       ("sw_factors", cfg.sw_factors_file), ("programs", cfg.programs_file), ("rates", cfg.rates_file),
                                                                        ("acc_electric", cfg.acc_electric_file),
                                                                        ("acc_gas", cfg.acc_gas_file)) if v},
         "inputs": {"measures": str(result.left_out.source if result.left_out is not None else cfg.measures), "programcost": str(cfg.programcost or ""), "measures_priced": measures_priced, "first_year": base_year},
         "totals": result.totals,
     }
+    from .pipeline import rate_schedules
+    supplied = {int(a) for t in rate_schedules._USER.values() for a in t["ACC"]}
+    settings["rates"] = rate_schedules.record([acc.settings_acc, *supplied])
+    if cfg.rates_file:
+        from .worker import sha256_file
+        settings["rates"]["file"] = {"path": cfg.rates_file, "sha256": sha256_file(Path(cfg.rates_file))}
     if parts:
         settings["parts"] = parts
     if result.filing_rules:

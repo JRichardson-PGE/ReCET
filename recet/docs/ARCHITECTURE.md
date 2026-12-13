@@ -173,7 +173,7 @@ Every module in the package. Paths are relative to `recet/`.
 | `pipeline/data_loading.py` | pricing | reading `Measure.csv` and deriving the pricing fields (C1) |
 | `pipeline/statewide_allocation.py` | pricing | splitting statewide programs across the IOUs |
 | `pipeline/discount_settings.py` | pricing | discount rates and base year per PA and ACC version |
-| `pipeline/rate_schedules.py` | pricing | retail rates for the bill impacts (RIM) |
+| `pipeline/rate_schedules.py` | pricing | retail rates for the bill impacts (RIM): the ACC's CET rows, the SCE / SCG stand-ins, a run's supplied rates (`overrides.load_rates`) |
 | `pipeline/acc_store.py` | data | the electric ACC as memory-mapped `(blocks, 8760)` arrays cached on disk |
 | `pipeline/real_avoided_cost_v2.py` | data | hourly price lookups by IOU, zone, cost test and year, including SCG routing |
 | `pipeline/real_impact_profiles.py` | data | the CEDARS impact-profile library: matching, shapes, calendar alignment |
