@@ -90,18 +90,20 @@ def test_unpack_rejects_a_corrupted_part(tmp_path, monkeypatch):
 
 # ------------------------------------------------------------------------------------------------------------------ templates
 def test_every_template_passes_its_own_validator(tmp_path):
-    written = templates.write_all(tmp_path / "t")
+    written = templates.write_all(tmp_path / "t", example=True)            # the examples have rows; a blank template is its header row only
     names = {p.name for p in written}
-    assert {"template_electric_8760_profiles.csv", "template_gas_monthly_profiles.csv", "template_acc_electric.csv", "template_acc_gas.csv",
-            "template_Measure_header.csv", "INPUT_FORMATS.md"} <= names
-    u = overrides.load_user_profiles(tmp_path / "t" / "template_electric_8760_profiles.csv")
+    assert {"example_electric_8760_profiles.csv", "example_gas_monthly_profiles.csv", "example_acc_electric.csv", "example_acc_gas.csv",
+            "example_Measure.csv", "example_ProgramCost.csv", "INPUT_FORMATS.md"} <= names
+    u = overrides.load_user_profiles(tmp_path / "t" / "example_electric_8760_profiles.csv")
     assert len(u) == 1 and abs(u.entries[0].zones["ALL"].sum() - 1) < 1e-9
-    prof, _ = overrides.load_user_gas_profiles(tmp_path / "t" / "template_gas_monthly_profiles.csv")
+    prof, _ = overrides.load_user_gas_profiles(tmp_path / "t" / "example_gas_monthly_profiles.csv")
     assert len(prof) == 1
-    assert overrides.check_electric_acc(tmp_path / "t" / "template_acc_electric.csv").ok
-    header = (tmp_path / "t" / "template_Measure_header.csv").read_text().strip().split("|")
+    assert overrides.check_electric_acc(tmp_path / "t" / "example_acc_electric.csv").ok
+    header = (tmp_path / "t" / "example_Measure.csv").read_text().split("\r\n")[0].split("|")
     from recet.preflight import REQUIRED_MEASURE_COLUMNS
     assert set(REQUIRED_MEASURE_COLUMNS) <= set(header)
+    blank = {p.name for p in templates.write_all(tmp_path / "b")}
+    assert {"template_Measure_header.csv", "template_ProgramCost_header.csv", "template_job_workbook.xlsx"} <= blank
 
 
 def test_unknown_template_kind():
@@ -131,7 +133,7 @@ def test_cli_version_and_template(tmp_path, capsys):
         cli.main(["--version"])
     assert e.value.code == 0 and "recet" in capsys.readouterr().out
     with pytest.raises(SystemExit) as e:
-        cli.main(["template", "profiles-gas", "--out", str(tmp_path / "g.csv")])
+        cli.main(["template", "profiles-gas", "--example", "--out", str(tmp_path / "g.csv")])
     assert e.value.code == 0 and (tmp_path / "g.csv").exists()
     with pytest.raises(SystemExit) as e:
         cli.main(["check", "profiles-gas", str(tmp_path / "g.csv")])
