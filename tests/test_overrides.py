@@ -113,7 +113,7 @@ def test_electric_acc_csv_is_converted_to_parquet(tmp_path):
 
 
 def test_gas_acc_template_roundtrip(tmp_path):
-    out = templates.write_template("acc-gas", tmp_path / "gas.csv", "2026")
+    out = templates.write_template("acc-gas", tmp_path / "gas.csv", "2026", example=True)
     chk = overrides.check_gas_acc(out)
     assert chk.ok or all("rows for" in w or "combination" in w for w in chk.warnings), chk.text()
     prepared = overrides.prepare_gas_acc(out, tmp_path / "work")

@@ -121,7 +121,7 @@ def test_cet_files_round_trip(tmp_path):
 
 
 def test_workbook_round_trip_keeps_the_other_sheets(tmp_path):
-    base = templates.write_workbook_template(tmp_path / "base.xlsx", "2024")
+    base = templates.write_workbook_template(tmp_path / "base.xlsx", "2024", example=True)
     job = editor.load_tables(workbook=str(base))
     assert job.base_workbook == str(base)
     m = job.measures.copy()
@@ -134,7 +134,7 @@ def test_workbook_round_trip_keeps_the_other_sheets(tmp_path):
 
 
 def test_a_file_chosen_separately_wins_over_its_sheet(tmp_path):
-    base = templates.write_workbook_template(tmp_path / "base.xlsx", "2024")
+    base = templates.write_workbook_template(tmp_path / "base.xlsx", "2024", example=True)
     other = make_measure_csv(tmp_path / "Measure.csv")
     job = editor.load_tables(measures=str(other), workbook=str(base))
     assert job.measures["CEInputID"].tolist() == ["T1"]
@@ -142,7 +142,7 @@ def test_a_file_chosen_separately_wins_over_its_sheet(tmp_path):
 
 
 def test_prepare_run_inputs_uses_the_workbooks_other_sheets_unless_given(tmp_path):
-    base = templates.write_workbook_template(tmp_path / "base.xlsx", "2024")
+    base = templates.write_workbook_template(tmp_path / "base.xlsx", "2024", example=True)
     job = editor.load_tables(workbook=str(base))
     upd, folder = editor.prepare_run_inputs(job.measures, job.programcost, tmp_path / "out", job.base_workbook, {"sw_factors_file": "mine.csv"})
     assert upd["workbook"] is None and upd["measures"].endswith("Measure.csv") and upd["programcost"].endswith("ProgramCost.csv")

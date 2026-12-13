@@ -7,7 +7,8 @@
     recet run --engine cet-24.3 --acc 2022 --measures M.csv --out results      the job on a CET replica engine instead of ReCET's own
     recet preflight --measures M.csv --acc 2026
     recet template all --out templates      every template + INPUT_FORMATS.md
-    recet template workbook --out job.xlsx  an Excel job workbook (Measure, ProgramCost, RunParameters, SWAllocation, GasProfiles, Profiles8760)
+    recet template workbook --out job.xlsx  an Excel job workbook (Measure, ProgramCost, RunParameters, SWAllocation, Programs, GasProfilesMonthly, ElectricProfiles8760)
+    recet template workbook --example --out example.xlsx   the same with the example job's made-up rows in every sheet
     recet template export-profile --end-use "28 = Res. New Const. Lighting" --pa PGE --sector Residential --out shape.csv
     recet check acc-electric FILE | acc-gas FILE | profiles-8760 FILE | profiles-gas FILE | run-parameters FILE | sw-factors FILE | programs FILE
     recet data status | set-dir PATH | build DEST | verify DIR [--full] | pack DIR OUT | unpack PARTS DEST | clear-cache
@@ -143,7 +144,7 @@ def _cmd_template(a: argparse.Namespace) -> int:
     if a.data_dir:
         paths.set_reference_dir(a.data_dir)
     if a.kind == "all":
-        for p in templates.write_all(a.out, a.acc):
+        for p in templates.write_all(a.out, a.acc, example=a.example):
             print(p)
     elif a.kind == "export-profile":
         if not (a.end_use and a.pa and a.sector):
@@ -151,7 +152,7 @@ def _cmd_template(a: argparse.Namespace) -> int:
             return 2
         print(templates.export_library_profile(a.end_use, a.pa, a.sector, a.out))
     else:
-        print(templates.write_template(a.kind, a.out, a.acc, cost_tests=a.cost_tests))
+        print(templates.write_template(a.kind, a.out, a.acc, cost_tests=a.cost_tests, example=a.example))
     return 0
 
 
@@ -303,12 +304,13 @@ def build_parser() -> argparse.ArgumentParser:
         p.set_defaults(func=_cmd_run)
     p = sub.add_parser("template", help="write a template for a supplied input")
     p.add_argument("kind", choices=["all", "workbook", "profiles-8760", "profiles-gas", "acc-electric", "acc-gas", "run-parameters", "sw-factors", "programs",
-                                    "measure", "export-profile"])
+                                    "measure", "programcost", "export-profile"])
     p.add_argument("--out", required=True, help="file (a folder for `all`)")
     p.add_argument("--acc", default="2026", help="which built-in ACC the ACC templates are sliced from")
     p.add_argument("--data-dir", help="reference data folder (ACC templates are real slices when it is available)")
     p.add_argument("--end-use"), p.add_argument("--pa"), p.add_argument("--sector")
     p.add_argument("--cost-tests", metavar="SET", help="measure: add the Measure columns this cost-test set (id or YAML file) reads beyond CET's")
+    p.add_argument("--example", action="store_true", help="the example: a few rows of made-up data (five measures, their program costs, profiles) instead of a blank")
     p.set_defaults(func=_cmd_template)
     p = sub.add_parser("check", help="validate a supplied file")
     p.add_argument("what", choices=["acc-electric", "acc-gas", "profiles-8760", "profiles-gas", "run-parameters", "sw-factors", "programs"])

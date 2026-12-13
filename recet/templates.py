@@ -8,8 +8,13 @@ into an editable file.
   run-parameters  CSV: one row per PA with the built-in run parameters of the chosen ACC version (discount rates, base year, gas CO2)   (overrides.load_run_parameters)
   sw-factors      CSV: the built-in statewide allocation factor table, to edit                                                   (overrides.load_sw_factors)
   programs        CSV: the built-in program metadata (CEDARS Programs list), to edit                                             (programs.load_programs)
-  workbook        XLSX: a job workbook -- Instructions, Measure, ProgramCost, RunParameters, SWAllocation, Programs, GasProfiles, Profiles8760   (workbook.extract)
+  workbook        XLSX: a job workbook -- Instructions, Measure, ProgramCost, RunParameters, SWAllocation, Programs, GasProfilesMonthly, ElectricProfiles8760   (workbook.extract)
   measure         the CET Measure.csv header (pipe-delimited)
+  programcost     the CET ProgramCost.csv header (pipe-delimited)
+
+Each template comes blank (header rows only; sw-factors and programs keep the built-in table, to edit) or, with `example=True` (`recet template KIND --example`), as
+an example with a few rows of made-up data in it: five measures (EXAMPLE_MEASURES) and their program costs, one 8,760 electric profile and one gas monthly profile that
+two of the measures name, and the ACC version's built-in run parameters. The example measures pass the input checks, and with the ACC and the profile library they price.
 
 `recet template KIND --out FILE` and the GUI's "Save template" buttons call `write_template`. Where the reference data is available the ACC templates are real slices
 of the built-in ACC (so the values are realistic and the layout is exactly what the run reads); otherwise they are filled with zeros. The full format description is
@@ -25,7 +30,7 @@ import pandas as pd
 
 from . import overrides, paths, versions
 
-KINDS = ("workbook", "profiles-8760", "profiles-gas", "acc-electric", "acc-gas", "run-parameters", "sw-factors", "programs", "measure")
+KINDS = ("workbook", "profiles-8760", "profiles-gas", "acc-electric", "acc-gas", "run-parameters", "sw-factors", "programs", "measure", "programcost")
 DOCS_DIR = Path(__file__).resolve().parent / "docs"
 
 # CET's 74 Measure.csv columns in CET's order, under ReCET's names: seven E3-calculator names are renamed (recet.fieldnames), the legacy names still accepted.
@@ -55,6 +60,11 @@ def _electric_template(acc_key: str) -> pd.DataFrame:
             return df.reset_index(drop=True)
         except Exception:
             pass
+    return _electric_template_zeros()
+
+
+def _electric_template_zeros() -> pd.DataFrame:
+    """One year of one zone in the electric ACC layout, every value zero."""
     year = 2026
     df = pd.DataFrame({"iou": "PG&E", "climate_zone": "CZ13", "cost_test": "TRC", "year": year, "hour_of_year": np.arange(1, 8761),
                        "datetime": pd.date_range(f"{year}-01-01", periods=8760, freq="h")})
@@ -92,6 +102,65 @@ _EXAMPLE_PROGRAMCOST = {"PrgID": "EXAMPLE_PRG", "PrgYear": "2028", "AdminCostsOv
                         "MarketingOutreach": "500", "DIActivity": "0", "DIInstallation": "0", "DIHardwareAndMaterials": "0", "DIRebateAndInspection": "0", "EMV": "0",
                         "UserInputIncentive": "0", "OnBillFinancing": "0", "CostsRecoveredFromOtherSources": "0", "PA": "PGE"}
 
+
+# The example job (example templates, 0.1.111): five made-up measures of one program, each showing a kind of record, two of them on the example profiles below.
+EXAMPLE_8760_PROFILE = ("EXAMPLE_HVAC_COOLING", "PGE", "Residential", "ALL")  # end_use_name, pa, target_sector, climate_zone
+EXAMPLE_GAS_PROFILE = "EXAMPLE_BOILER_HEATING"
+_EX_COMMON = {
+    "PrgID": "EXAMPLE_PRG", "ClaimYearQuarter": "2028Q3", "DeliveryType": "DnDeemed", "AC_Climate_Zone": "13", "IOU_AC_Territory": "PGE", "NumUnits": "1",
+    "UnitkW1stBaseline": "0", "UnitkWh1stBaseline": "0", "UnitTherm1stBaseline": "0", "UnitkW2ndBaseline": "0", "UnitkWh2ndBaseline": "0", "UnitTherm2ndBaseline": "0",
+    "UnitkWhIOUWater1stBaseline": "0", "UnitkWhIOUWater2ndBaseline": "0", "UnitMeaCost1stBaseline": "0", "UnitMeaCost2ndBaseline": "0", "UnitDirectInstallLab": "0",
+    "UnitDirectInstallMat": "0", "UnitEndUserRebate": "0", "UnitIncentiveToOthers": "0", "NTGRkW": "0.6", "NTGRkWh": "0.6", "NTGRTherm": "0.6", "NTGRCost": "0.6",
+    "RUL_Yrs": "0", "RealizationRatekW": "1", "RealizationRatekWh": "1", "RealizationRateTherm": "1", "InstallationRatekW": "1", "InstallationRatekWh": "1",
+    "InstallationRateTherm": "1", "Upstream_Flag": "0", "UnitGasInfraBens": "0", "UnitRefrigCosts": "0", "UnitRefrigBens": "0", "UnitMiscCosts": "0",
+    "UnitMiscBens": "0", "UnitTaxCredits": "0", "MeasInflation": "0", "MeasImpactType": "Deem-WP",
+}
+EXAMPLE_MEASURES = [
+    {**_EX_COMMON, **_EXAMPLE_MEASURE, "CEInputID": "EXAMPLE_1", "MeasImpactType": "Deem-WP",
+     "MeasDescription": "Example: LED troffer retrofit, on a library end-use shape"},
+    {**_EX_COMMON, "CEInputID": "EXAMPLE_2", "Sector": "Residential", "BldgType": "SFm", "AC_Gas_Impact_Profile": "Annual", "AC_Gas_Target_Sector": "Residential",
+     "AC_Elec_Impact_Profile": EXAMPLE_8760_PROFILE[0], "AC_Elec_Target_Sector": EXAMPLE_8760_PROFILE[2], "MeasAppType": "NR", "FuelID": "EE-Elec-Only",
+     "MeasDescription": "Example: high-efficiency central air conditioner, on the example 8,760 profile", "NormUnit": "Cap-Tons", "NumUnits": "40",
+     "UnitkW1stBaseline": "0.25", "UnitkWh1stBaseline": "180", "UnitMeaCost1stBaseline": "350", "UnitEndUserRebate": "150", "EUL_Yrs": "15",
+     "Residential_Flag": "1", "CombustionType": "", },
+    {**_EX_COMMON, "CEInputID": "EXAMPLE_3", "Sector": "Residential", "BldgType": "SFm", "AC_Gas_Impact_Profile": "Annual-FuelSub-ToElec",
+     "AC_Gas_Target_Sector": "Residential", "AC_Elec_Impact_Profile": "21 = Res. Wtr. Heating", "AC_Elec_Target_Sector": "Residential", "MeasAppType": "NR",
+     "FuelID": "FuelSub-ToElec", "MeasImpactType": "Deem-WP-FuelSub", "MeasDescription": "Example: heat pump water heater replacing a gas water heater (fuel substitution)",
+     "NormUnit": "Each", "NumUnits": "20", "UnitkW1stBaseline": "-0.1", "UnitkWh1stBaseline": "-1100", "UnitTherm1stBaseline": "160",
+     "UnitMeaCost1stBaseline": "2400", "UnitEndUserRebate": "1000", "EUL_Yrs": "13", "Residential_Flag": "1", "CombustionType": "", },
+    {**_EX_COMMON, "CEInputID": "EXAMPLE_4", "Sector": "Commercial", "BldgType": "Com", "AC_Gas_Impact_Profile": EXAMPLE_GAS_PROFILE,
+     "AC_Gas_Target_Sector": "Commercial", "AC_Elec_Impact_Profile": "3 = Commercial HVAC", "AC_Elec_Target_Sector": "COMMERCIAL", "MeasAppType": "AR",
+     "FuelID": "EE-Gas", "MeasDescription": "Example: early replacement of a boiler (two baselines), on the example gas profile", "NormUnit": "Cap-kBTUh",
+     "NumUnits": "500", "UnitTherm1stBaseline": "1.2", "UnitTherm2ndBaseline": "0.4", "UnitMeaCost1stBaseline": "45", "UnitMeaCost2ndBaseline": "30",
+     "UnitEndUserRebate": "8", "EUL_Yrs": "20", "RUL_Yrs": "5", "Residential_Flag": "0",
+     "CombustionType": "Small Boilers (<100 MMBtu/hr Heat Input):Uncontrolled", },
+    {**_EX_COMMON, "CEInputID": "EXAMPLE_5", "Sector": "Residential", "BldgType": "SFm", "AC_Gas_Impact_Profile": "Annual", "AC_Gas_Target_Sector": "Residential",
+     "AC_Elec_Impact_Profile": "21 = Res. Wtr. Heating", "AC_Elec_Target_Sector": "Residential", "MeasAppType": "NR", "FuelID": "EE-Gas", "WaterUse": "Indoor",
+     "MeasDescription": "Example: low-flow showerhead, saving gas and the water utility's electricity", "NormUnit": "Each", "NumUnits": "300",
+     "UnitTherm1stBaseline": "6", "UnitkWhIOUWater1stBaseline": "25", "UnitMeaCost1stBaseline": "12", "UnitEndUserRebate": "12", "EUL_Yrs": "10",
+     "Residential_Flag": "1", "CombustionType": "", },
+]
+EXAMPLE_PROGRAMCOSTS = [
+    {**_EXAMPLE_PROGRAMCOST, "AdminCostsOverheadAndGA": "12000", "AdminCostsOther": "3000", "MarketingOutreach": "8000", "EMV": "2500"},
+]
+
+
+def example_8760_profile() -> pd.DataFrame:
+    """The example electric profile: cooling, mostly on summer afternoons and evenings, summing to 1 over the year."""
+    h = np.arange(8760)
+    day, hour = h // 24, h % 24
+    summer = np.exp(-(((day - 205) / 45.0) ** 2))
+    afternoon = np.exp(-(((hour - 17) / 3.0) ** 2))
+    w = 0.02 + summer * afternoon
+    name, pa, sector, zone = EXAMPLE_8760_PROFILE
+    return pd.DataFrame({"end_use_name": name, "pa": pa, "target_sector": sector, "climate_zone": zone, "hour_of_year": h + 1, "impact": w / w.sum(),
+                         "represents_year": 2018})
+
+
+def example_gas_profile() -> pd.DataFrame:
+    """The example gas profile: heating, mostly in winter, summing to 1 over the year."""
+    w = np.array([0.18, 0.15, 0.12, 0.08, 0.04, 0.02, 0.02, 0.02, 0.03, 0.07, 0.12, 0.15])
+    return pd.DataFrame({"Profile": EXAMPLE_GAS_PROFILE, "Month": np.arange(1, 13), "Impact": w / w.sum()})
 
 # Public names (the input editor, editor.py, builds its tables from these)
 # Optional ReCET columns, not CET fields, kept after CET's 74: a separate electric shape for the 2nd-baseline years and for the water energy, and an ACC
@@ -134,9 +203,10 @@ def programs_template() -> pd.DataFrame:
     return programs.builtin()
 
 
-def write_workbook_template(out_path: str | Path, acc_key: str = "2026") -> Path:
-    """An Excel job workbook: an Instructions sheet, the data sheets with their headers, one example row in Measure and ProgramCost, and the built-in run parameters
-    and SW factors filled in (so leaving those sheets as they are changes nothing)."""
+def write_workbook_template(out_path: str | Path, acc_key: str = "2026", example: bool = False, sheets=None) -> Path:
+    """An Excel job workbook: an Instructions sheet and the data sheets with their header rows. Blank: nothing else (an optional sheet with only its header row
+    is not given). Example: the example job in every sheet (EXAMPLE_MEASURES, their program costs, the ACC version's built-in run parameters, the first rows of the
+    built-in SW factors and program metadata, the example profiles), in yellow. `sheets`: the data sheets to include (workbook.SHEETS names; default all)."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
@@ -152,22 +222,23 @@ def write_workbook_template(out_path: str | Path, acc_key: str = "2026") -> Path
         ("Use this workbook instead of separate files: choose it as 'Job workbook' in the window, or run  recet run --workbook FILE.xlsx", False),
         ("", False),
         ("Sheet", True),
-        ("Measure        REQUIRED. CET Measure.csv columns, one measure per row. Replace the yellow example row. The last five columns are optional ReCET-only "
+        ("Measure        REQUIRED. CET Measure.csv columns, one measure per row. The last five columns are optional ReCET-only "
          "columns (not CET fields; leave blank for the defaults): AC_Elec_Impact_Profile_2nd_Baseline (2nd-baseline shape), AC_Elec_Impact_Profile_Water (water-energy shape), "
          "ACCVersion (2020, 2021, 2022, 2024 or 2026; blank = the run's version), AC_Elec_Impact_Profile_Parent and AC_Elec_Impact_Profile_Parent_2nd_Baseline (a "
          "true-up's parent profiles: the record is also priced on them and the ...Incremental columns give the difference).", False),
-        ("ProgramCost    Optional. CET ProgramCost.csv columns. Replace or delete the yellow example row.", False),
-        ("RunParameters  Optional. Discount rates, base year and gas CO2 per PA. Filled in with the built-in values for ACC " + acc_key
-         + "; a listed PA replaces the built-in row, so edit only the values you want to change. Rates are fractions (0.0766 = 7.66%).", False),
-        ("SWAllocation   Optional. Statewide allocation factors, filled in with the built-in table. Used only when 'Allocate statewide programs' is on; "
+        ("ProgramCost    Optional. CET ProgramCost.csv columns.", False),
+        ("RunParameters  Optional. Discount rates, base year and gas CO2 per PA; a listed PA replaces the built-in row (the example has ACC " + acc_key
+         + "'s built-in values, so list only the PAs whose values you change). Rates are fractions (0.0766 = 7.66%).", False),
+        ("SWAllocation   Optional. Statewide allocation factors. Used only when 'Allocate statewide programs' is on; "
          "a (Year, ProgramID) row replaces the built-in one and a new one is added.", False),
-        ("Programs       Optional. Program metadata (the CEDARS Programs list), filled in with the built-in table. A PrgID replaces the built-in row and a new one "
+        ("Programs       Optional. Program metadata (the CEDARS Programs list). A PrgID replaces the built-in row and a new one "
          "is added; it adds Prg_ columns to the results and drives the 'program segment' summary rows and the Exclude_From_CE option.", False),
-        ("GasProfiles    Optional. Gas monthly profiles (Profile, Month 1-12, Impact). A name in the built-in library replaces it.", False),
-        ("Profiles8760   Optional. 8,760 electric profiles in long format (8,760 rows per profile and zone; Excel fits about 119). For more, use a separate file.", False),
+        ("GasProfilesMonthly     Optional. Gas monthly profiles (Profile, Month 1-12, Impact). A name in the built-in library replaces it.", False),
+        ("ElectricProfiles8760   Optional. 8,760 electric profiles in long format (8,760 rows per profile and zone; Excel fits about 119). For more, use a separate file.", False),
         ("", False),
         ("Rules", True),
         ("Keep the header row and the sheet names. A sheet with only its header row is treated as not given; other sheets (like this one) are ignored.", False),
+        ("An example workbook's rows (in yellow) are made up, to show what the values look like: replace them, or delete the rows of a sheet you do not use.", False),
         ("Whole numbers are read without decimals, so a climate zone typed as 13 is read as '13'. No cell may contain the character '|'.", False),
         ("The ACC files are too large for Excel: supply them as separate files if you need them.", False),
         ("A file chosen separately in the window (for example a run-parameters CSV) wins over the matching sheet.", False),
@@ -202,60 +273,89 @@ def write_workbook_template(out_path: str | Path, acc_key: str = "2026") -> Path
         ws.freeze_panes = "A2"
         return ws
 
-    meas = sheet("Measure", MEASURE_COLUMNS, [_EXAMPLE_MEASURE], example=True)
-    for col in ("CEInputID", "PrgID", "ClaimYearQuarter", "AC_Climate_Zone"):           # keep these as text even when they look like numbers
-        j = MEASURE_COLUMNS.index(col) + 1
-        meas.cell(2, j).number_format = "@"
-        meas.cell(2, j).value = str(_EXAMPLE_MEASURE[col])
-    sheet("ProgramCost", _PROGRAMCOST_HEADER, [_EXAMPLE_PROGRAMCOST], example=True)
-    rp = run_parameters_template(acc_key)
-    sheet("RunParameters", list(rp.columns), rp.to_dict("records"))
-    sw = sw_factors_template()
-    sheet("SWAllocation", list(sw.columns), sw.to_dict("records"))
-    pg = programs_template()
-    sheet("Programs", list(pg.columns), pg.to_dict("records"))
-    sheet("GasProfiles", ["Profile", "Month", "Impact"], [])
-    sheet("Profiles8760", ["end_use_name", "pa", "target_sector", "climate_zone", "hour_of_year", "impact", "represents_year"], [])
-    assert set(wbmod.SHEETS) <= set(wb.sheetnames)
+    want = set(sheets) if sheets is not None else set(wbmod.SHEETS)
+    unknown = want - set(wbmod.SHEETS)
+    if unknown:
+        raise ValueError(f"unknown workbook sheet(s) {sorted(unknown)}; choose from {list(wbmod.SHEETS)}")
+    if "Measure" not in want:
+        raise ValueError("a job workbook always has its Measure sheet")
+    rp, sw, pg = run_parameters_template(acc_key), sw_factors_template(), programs_template()
+    tables = {
+        "Measure": (MEASURE_COLUMNS, EXAMPLE_MEASURES),
+        "ProgramCost": (_PROGRAMCOST_HEADER, EXAMPLE_PROGRAMCOSTS),
+        "RunParameters": (list(rp.columns), rp.to_dict("records")),
+        "SWAllocation": (list(sw.columns), sw.head(3).to_dict("records")),
+        "Programs": (list(pg.columns), pg.head(3).to_dict("records")),
+        "GasProfilesMonthly": (["Profile", "Month", "Impact"], example_gas_profile().to_dict("records")),
+        "ElectricProfiles8760": (["end_use_name", "pa", "target_sector", "climate_zone", "hour_of_year", "impact", "represents_year"],
+                                 example_8760_profile().to_dict("records")),
+    }
+    for name in wbmod.SHEETS:
+        if name not in want:
+            continue
+        columns, rows = tables[name]
+        ws = sheet(name, columns, rows if example else [], example=example)
+        if name == "Measure" and example:
+            for col in ("CEInputID", "PrgID", "ClaimYearQuarter", "AC_Climate_Zone"):           # keep these as text even when they look like numbers
+                j = MEASURE_COLUMNS.index(col) + 1
+                for i, r in enumerate(rows, start=2):
+                    ws.cell(i, j).number_format = "@"
+                    ws.cell(i, j).value = str(r[col])
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     wb.save(out)
     return out
 
 
-def write_template(kind: str, out_path: str | Path, acc_key: str = "2026", cost_tests: str | None = None) -> Path:
-    """Write one template file (format chosen by the file extension for tables: .csv or .parquet). `cost_tests` (measure only): a cost-test set's id or
-    YAML file, whose own Measure columns (its input streams', pipeline/input_streams.extra_columns) are added after ReCET's."""
+def _blank(df: pd.DataFrame) -> pd.DataFrame:
+    return df.iloc[0:0]
+
+
+def _cet_text(columns: list[str], rows: list[dict]) -> str:
+    """A CET pipe-delimited table, header and rows."""
+    return "\r\n".join(["|".join(columns)] + ["|".join(str(r.get(c, "")) for c in columns) for r in rows]) + "\r\n"
+
+
+def write_template(kind: str, out_path: str | Path, acc_key: str = "2026", cost_tests: str | None = None, example: bool = False,
+                   sheets=None) -> Path:
+    """Write one template file (format chosen by the file extension for tables: .csv or .parquet), blank (header rows only; sw-factors and programs keep the
+    built-in table) or, with `example`, with the example job's rows in it (EXAMPLE_MEASURES and the rest). `cost_tests` (measure only): a cost-test set's id or
+    YAML file, whose own Measure columns (its input streams', pipeline/input_streams.extra_columns) are added after ReCET's. `sheets` (workbook only): the data
+    sheets to include."""
     if kind not in KINDS:
         raise ValueError(f"unknown template {kind!r}; choose from {KINDS}")
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     if kind == "profiles-8760":
-        df = pd.DataFrame({
-            "end_use_name": "EXAMPLE_END_USE (replace: use the measure's AC_Elec_Impact_Profile exactly)",
-            "pa": "PGE", "target_sector": "Residential", "climate_zone": "ALL",
-            "hour_of_year": np.arange(1, 8761), "impact": 1.0 / 8760, "represents_year": 2018})
+        df = example_8760_profile()
+        df = df if example else _blank(df)
     elif kind == "profiles-gas":
-        df = pd.DataFrame({"Profile": "EXAMPLE_GAS_PROFILE (replace: use the measure's AC_Gas_Impact_Profile exactly)", "Month": np.arange(1, 13), "Impact": 1.0 / 12})
+        df = example_gas_profile()
+        df = df if example else _blank(df)
     elif kind == "acc-electric":
-        df = _electric_template(acc_key)
+        df = _electric_template(acc_key) if example else _blank(_electric_template_zeros())
     elif kind == "acc-gas":
         df = _gas_template(acc_key)
+        df = df if example else _blank(df)
     elif kind == "run-parameters":
         df = run_parameters_template(acc_key)
+        df = df if example else _blank(df)
     elif kind == "sw-factors":
         df = sw_factors_template()
     elif kind == "programs":
         df = programs_template()
     elif kind == "workbook":
-        return write_workbook_template(out, acc_key)
+        return write_workbook_template(out, acc_key, example=example, sheets=sheets)
+    elif kind == "programcost":
+        out.write_text(_cet_text(_PROGRAMCOST_HEADER, EXAMPLE_PROGRAMCOSTS if example else []), encoding="utf-8")
+        return out
     else:
         extra = []
         if cost_tests:
             from . import cost_test_sets
             from .pipeline import input_streams
             extra = input_streams.extra_columns(cost_test_sets.load(cost_tests))
-        out.write_text("|".join(MEASURE_COLUMNS + extra) + "\r\n", encoding="utf-8")
+        out.write_text(_cet_text(MEASURE_COLUMNS + extra, EXAMPLE_MEASURES if example else []), encoding="utf-8")
         return out
     if out.suffix.lower() == ".parquet":
         df.to_parquet(out, index=False)
@@ -264,19 +364,21 @@ def write_template(kind: str, out_path: str | Path, acc_key: str = "2026", cost_
     return out
 
 
-def write_all(out_dir: str | Path, acc_key: str = "2026") -> list[Path]:
-    """Every template plus INPUT_FORMATS.md into out_dir."""
+def write_all(out_dir: str | Path, acc_key: str = "2026", example: bool = False) -> list[Path]:
+    """Every template (blank, or the examples) plus INPUT_FORMATS.md into out_dir."""
     d = Path(out_dir)
     d.mkdir(parents=True, exist_ok=True)
-    written = [write_template("workbook", d / "template_job_workbook.xlsx", acc_key),
-               write_template("run-parameters", d / "template_run_parameters.csv", acc_key),
-               write_template("sw-factors", d / "template_sw_allocation_factors.csv"),
-               write_template("programs", d / "template_programs.csv"),
-               write_template("profiles-8760", d / "template_electric_8760_profiles.csv"),
-               write_template("profiles-gas", d / "template_gas_monthly_profiles.csv"),
-               write_template("acc-electric", d / "template_acc_electric.csv", acc_key),
-               write_template("acc-gas", d / "template_acc_gas.csv", acc_key),
-               write_template("measure", d / "template_Measure_header.csv")]
+    pre = "example" if example else "template"
+    written = [write_template("workbook", d / f"{pre}_job_workbook.xlsx", acc_key, example=example),
+               write_template("run-parameters", d / f"{pre}_run_parameters.csv", acc_key, example=example),
+               write_template("sw-factors", d / f"{pre}_sw_allocation_factors.csv"),
+               write_template("programs", d / f"{pre}_programs.csv"),
+               write_template("profiles-8760", d / f"{pre}_electric_8760_profiles.csv", example=example),
+               write_template("profiles-gas", d / f"{pre}_gas_monthly_profiles.csv", example=example),
+               write_template("acc-electric", d / f"{pre}_acc_electric.csv", acc_key, example=example),
+               write_template("acc-gas", d / f"{pre}_acc_gas.csv", acc_key, example=example),
+               write_template("measure", d / (f"{pre}_Measure.csv" if example else "template_Measure_header.csv"), example=example),
+               write_template("programcost", d / (f"{pre}_ProgramCost.csv" if example else "template_ProgramCost_header.csv"), example=example)]
     doc = DOCS_DIR / "INPUT_FORMATS.md"
     if doc.exists():
         shutil.copy(doc, d / "INPUT_FORMATS.md")

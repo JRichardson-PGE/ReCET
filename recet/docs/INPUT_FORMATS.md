@@ -122,7 +122,7 @@ The gas price is the sum of these seven components (behind-the-meter methane onl
 ## 6. Run parameters
 
 The discount rates, base year and gas CO2 factor used for each PA. The built-in values are the RunParameters table (a copy of CET's settings) for the run's version; a supplied file **replaces the
-row of every PA it lists**, and the others keep their built-in values. Start from `recet template run-parameters` (the GUI's **Template...** button), which holds the
+row of every PA it lists**, and the others keep their built-in values. Start from `recet template run-parameters --example`, which holds the
 built-in values, and change only what you need. Rates are fractions (`0.0766`, not 7.66). Columns: [INPUT_FIELDS.md](INPUT_FIELDS.md) section 4.5.
 
 ## 7. Statewide (SW) allocation factors
@@ -141,9 +141,14 @@ portfolio summary** uses the `Exclude_From_CE` flag. No priced value changes. Co
 
 ## 8. The job as one Excel workbook
 
-Instead of the separate files, a job can be one `.xlsx` (GUI: **Job workbook**; command line: `--workbook`). Start from `recet template workbook`: it
-has an Instructions sheet, `Measure` and `ProgramCost` with one yellow example row to replace, `RunParameters`, `SWAllocation` and `Programs` filled in
-with the built-in values, and `GasProfiles` and `Profiles8760` as headers only. The sheets are listed in [INPUT_FIELDS.md](INPUT_FIELDS.md) section 4.7.
+Instead of the separate files, a job can be one `.xlsx` (GUI: **Job workbook**; command line: `--workbook`). Start from `recet template workbook`: an
+Instructions sheet and every data sheet with its header row only. `recet template workbook --example` gives the same workbook with the example job in every
+sheet (in yellow): five made-up measures of one program (a lighting retrofit, an air conditioner on the example 8,760 profile, a fuel substitution, a boiler
+replaced early, with two baselines, on the example gas profile, and a water-saving measure), their program costs, the ACC version's built-in run parameters,
+the first rows of the built-in statewide factors and program metadata, and the two example profiles. The sheets are listed in [INPUT_FIELDS.md](INPUT_FIELDS.md)
+section 4.7. `GasProfilesMonthly` and `ElectricProfiles8760` were named `GasProfiles` and `Profiles8760` before 0.1.111; the old names are still read.
+
+Every other template is blank too (its header row; `sw-factors` and `programs` keep the built-in table, to edit) and takes `--example` for the example's rows.
 
 The run writes each sheet that has data as its own file in the run folder (`_prepared_inputs/workbook/`) and runs on those, so a workbook job and the same job as files
 give the same results. A file chosen separately (for example a run-parameters CSV) wins over the sheet, and the log says so. Whole numbers are read without decimals
