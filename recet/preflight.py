@@ -197,6 +197,47 @@ def _nonblank_numeric_problems(df: pd.DataFrame, col: str) -> pd.Series:
     return raw.notna() & parsed.isna() & (raw.astype(str).str.strip() != "")
 
 
+DUPLICATE_ID_MESSAGE = "CEInputID must be unique (results are keyed on it)"
+# the record-level format problems: each names records, and a run with price_what_passes leaves those records out and prices the rest
+# (passing.py). Every other error (no delimiter, missing columns, an unreadable ProgramCost.csv, an ACCVersion that cannot be priced ...)
+# still stops the run.
+RECORD_LEVEL = ("blank_id", "duplicate_id", "bad_claim_year_quarter", "bad_iou", "non_numeric", "blank_required_value", "negative_life",
+                "rul_above_eul")
+
+
+def record_checks(df: pd.DataFrame):
+    """The record-level format checks of a Measure table (read as text, with_defaults applied), in the order preflight reports them, without
+    the duplicate CEInputID check (it needs the whole file): (code, message, column, mask of the failing rows, examples) for each that fails."""
+    ids = df["CEInputID"]
+    if ids.isna().any():
+        yield "blank_id", "blank CEInputID", "CEInputID", ids.isna(), []
+    bad_cyq = ~df["ClaimYearQuarter"].astype(str).str.match(r"^\d{4}Q[1-4]$")
+    if bad_cyq.any():
+        yield "bad_claim_year_quarter", "ClaimYearQuarter must look like 2028Q1", "ClaimYearQuarter", bad_cyq, df["ClaimYearQuarter"][bad_cyq].unique()
+    bad_pa = ~df["IOU_AC_Territory"].isin(VALID_PA)
+    if bad_pa.any():
+        yield ("bad_iou", f"IOU_AC_Territory must be one of {sorted(VALID_PA)} (the run prices each measure in that territory)", "IOU_AC_Territory",
+               bad_pa, df["IOU_AC_Territory"][bad_pa].unique())
+    for col in NUMERIC_COLUMNS + [c for c in ("UnitkWhIOUWater1stBaseline", "UnitkWhIOUWater2ndBaseline") if c in df.columns]:
+        bad = _nonblank_numeric_problems(df, col)
+        if bad.any():
+            yield "non_numeric", f"{col} has non-numeric values", col, bad, df[col][bad].unique()
+    for col in NEEDED_VALUES:
+        blank = df[col].isna() | (df[col].astype(str).str.strip() == "")
+        if blank.any():
+            yield "blank_required_value", f"{col} is blank (CET requires a value; enter 0 if there is none)", col, blank, ids[blank].tolist()
+    rul = pd.to_numeric(df["RUL_Yrs"], errors="coerce")
+    eul = pd.to_numeric(df["EUL_Yrs"], errors="coerce")
+    for col, v in (("EUL_Yrs", eul), ("RUL_Yrs", rul)):
+        negative = v < 0
+        if negative.any():
+            yield "negative_life", f"{col} is negative (CET allows 0 or more)", col, negative, ids[negative].tolist()
+    rul_above_eul = rul > eul
+    if rul_above_eul.any():
+        yield ("rul_above_eul", "RUL_Yrs is greater than EUL_Yrs: the remaining useful life of the existing equipment cannot exceed the measure's life",
+               "RUL_Yrs", rul_above_eul, ids[rul_above_eul].tolist())
+
+
 def _cells(table: str, rows, col: str) -> list[tuple[str, int, str]]:
     """(table, row, column) for the rows where a mask is true (or for a list of row numbers)."""
     rows = np.flatnonzero(np.asarray(rows)) if np.asarray(rows).dtype == bool else rows
@@ -425,7 +466,7 @@ def _check_parts(p: Path, parts: list, dtypes: dict, programcost_csv, acc, alloc
         dupmask = ids.duplicated(keep=False) & ids.notna()
         dup = ids[ids.duplicated()]
         if len(dup):
-            rep.add("error", "duplicate_id", "CEInputID must be unique (results are keyed on it)", int(dup.nunique()), dup.unique(), _cells("Measure", dupmask, "CEInputID"))
+            rep.add("error", "duplicate_id", DUPLICATE_ID_MESSAGE, int(dup.nunique()), dup.unique(), _cells("Measure", dupmask, "CEInputID"))
         del ids, dupmask, dup
     program = None
     if programcost_csv is not None:
@@ -584,40 +625,17 @@ def _check(p: Path, programcost_csv, *, acc=None, allocate_statewide: bool = Fal
 
     dupmask = df["CEInputID"].duplicated(keep=False) & df["CEInputID"].notna()
     dup = df["CEInputID"][df["CEInputID"].duplicated()]
-    if df["CEInputID"].isna().any():
-        rep.add("error", "blank_id", "blank CEInputID", int(df["CEInputID"].isna().sum()), cells=_cells("Measure", df["CEInputID"].isna(), "CEInputID"))
+    checks = list(record_checks(df))
+    for code, message, col, mask, examples in (c for c in checks if c[0] == "blank_id"):
+        rep.add("error", code, message, int(mask.sum()), examples, _cells("Measure", mask, col))
     if len(dup) and part is None:                   # a file checked in parts is checked for duplicates as a whole (_check_parts)
-        rep.add("error", "duplicate_id", "CEInputID must be unique (results are keyed on it)", int(dup.nunique()), dup.unique(), _cells("Measure", dupmask, "CEInputID"))
-    bad_cyq = ~df["ClaimYearQuarter"].astype(str).str.match(r"^\d{4}Q[1-4]$")
-    if bad_cyq.any():
-        rep.add("error", "bad_claim_year_quarter", "ClaimYearQuarter must look like 2028Q1", int(bad_cyq.sum()), df["ClaimYearQuarter"][bad_cyq].unique(),
-                _cells("Measure", bad_cyq, "ClaimYearQuarter"))
-    bad_pa = ~df["IOU_AC_Territory"].isin(VALID_PA)
-    if bad_pa.any():
-        rep.add("error", "bad_iou", f"IOU_AC_Territory must be one of {sorted(VALID_PA)} (the run prices each measure in that territory)",
-                int(bad_pa.sum()), df["IOU_AC_Territory"][bad_pa].unique(), _cells("Measure", bad_pa, "IOU_AC_Territory"))
-    for col in NUMERIC_COLUMNS + [c for c in ("UnitkWhIOUWater1stBaseline", "UnitkWhIOUWater2ndBaseline") if c in df.columns]:
-        bad = _nonblank_numeric_problems(df, col)
-        if bad.any():
-            rep.add("error", "non_numeric", f"{col} has non-numeric values", int(bad.sum()), df[col][bad].unique(), _cells("Measure", bad, col))
-    for col in NEEDED_VALUES:
-        blank = df[col].isna() | (df[col].astype(str).str.strip() == "")
-        if blank.any():
-            rep.add("error", "blank_required_value", f"{col} is blank (CET requires a value; enter 0 if there is none)", int(blank.sum()),
-                    df["CEInputID"][blank].tolist(), _cells("Measure", blank, col))
-    rul = pd.to_numeric(df["RUL_Yrs"], errors="coerce")
-    eul = pd.to_numeric(df["EUL_Yrs"], errors="coerce")
-    for col, v in (("EUL_Yrs", eul), ("RUL_Yrs", rul)):
-        negative = v < 0
-        if negative.any():
-            rep.add("error", "negative_life", f"{col} is negative (CET allows 0 or more)", int(negative.sum()), df["CEInputID"][negative].tolist(),
-                    _cells("Measure", negative, col))
-    rul_above_eul = rul > eul
-    if rul_above_eul.any():
-        rep.add("error", "rul_above_eul", "RUL_Yrs is greater than EUL_Yrs: the remaining useful life of the existing equipment cannot exceed the measure's life",
-                int(rul_above_eul.sum()), df["CEInputID"][rul_above_eul].tolist(), _cells("Measure", rul_above_eul, "RUL_Yrs"))
+        rep.add("error", "duplicate_id", DUPLICATE_ID_MESSAGE, int(dup.nunique()), dup.unique(), _cells("Measure", dupmask, "CEInputID"))
+    for code, message, col, mask, examples in (c for c in checks if c[0] != "blank_id"):
+        rep.add("error", code, message, int(mask.sum()), examples, _cells("Measure", mask, col))
     if rep.errors:
         return rep
+    rul = pd.to_numeric(df["RUL_Yrs"], errors="coerce")
+    eul = pd.to_numeric(df["EUL_Yrs"], errors="coerce")
     for col, lo, hi, lo_open, hi_open in ([] if filing is not None else CET_RANGES):     # the filing rules check the same ranges, under their IDs
         v = pd.to_numeric(df[col], errors="coerce")
         bad = v.notna() & ((v <= lo) if lo_open else (v < lo)) | v.notna() & ((v >= hi) if hi_open else (v > hi))

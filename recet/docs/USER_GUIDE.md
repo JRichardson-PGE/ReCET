@@ -243,7 +243,9 @@ off until you load one version's run folder.
 
 1. **Prepare.** Set the reference data folder; check any supplied ACC files (columns, 8,760 rows per block, consecutive years, components sum to the total); resolve the ACC version and its run parameters and CET tables; load supplied profiles (checked, rescaled if needed);
    point the pricing at these files. No CET avoided-cost table is read.
-2. **Preflight.** Read `Measure.csv` (and `ProgramCost.csv`), report format problems and what will be priced, write `preflight.txt` and `preflight_findings.xlsx`. A blocking problem stops the run here; *Preflight only* stops here either way.
+2. **Preflight.** Read `Measure.csv` (and `ProgramCost.csv`), report format problems and what will be priced, write `preflight.txt` and `preflight_findings.xlsx`. A blocking problem stops the run here; *Preflight only* stops here either way. With
+   *price what passes* (`--price-what-passes`), the records with a record-level format problem are left out first and listed in `left_out_records`, and
+   the rest go on to be priced; a problem with the file itself still stops the run.
 3. **Load.** Derive the pricing fields (C1); with statewide allocation, split the statewide programs first.
 4. **Price.** Electric (every measure on its 8,760 profile, aligned once to the ACC's weekdays), gas and water energy for the TRC rows, then for `SCT Base` and `SCT High` when the ACC has them; participant costs; bill impacts; other benefits and costs; program costs; the cost tests and ratios (C5-C12). Then emissions.
 5. **Components** (if on), then **assemble and write** the measure-level table, the portfolio summary and any optional files; **combined 8760 profile** and **CET comparison** if requested.

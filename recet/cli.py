@@ -70,6 +70,8 @@ def _add_run_options(ap: argparse.ArgumentParser) -> None:
     g.add_argument("--format", dest="output_format", choices=["csv", "csv.zip", "parquet", "xlsx"],
                    help="table format of the outputs (csv.zip: each CSV inside a zip, about a fifth of the size; xlsx: one formatted Excel file per table)")
     g.add_argument("--preflight-only", action="store_true", default=None, help="check the inputs and stop")
+    g.add_argument("--price-what-passes", action="store_true", default=None,
+                   help="leave out the records with a format problem (listed in the left-out records table) and price the rest, instead of stopping")
     g.add_argument("--filing-validation", choices=["claims", "budget_filing"], default=None,
                    help="also apply CEDARS' upload checks for that filing and flag the records it would reject or warn on (they are still priced)")
     g.add_argument("--filing-year", type=int, default=None, help="the filing's year for those checks (default: each record's claim year)")
