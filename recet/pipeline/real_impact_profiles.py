@@ -37,13 +37,13 @@ DAY-OF-WEEK SHIFT (2026-10-02, Jake: the 8,760 path with the correct shift, not 
 calendar's weekdays in every forecast year: 2018 for the 2024 and 2026 ACCs, 2020 for the 2021 and 2022 ACCs, 2025 for the 2020 ACC (acc_calendar_year(), read from the ACC file's
 hour stamps). shift_for_year() therefore rotates every profile once, by the signed weekday difference to that calendar taken the short way round (-3..+3
 days), and the same aligned shape prices every year. The TOU 8,760s are drawn on the 2026 ACC's 2018-calendar TOU map (since 0.1.18; before, on the
-2025-chronology map of the 2021-2024 ACCs, with year_represented 2025), so they need no rotation on the 2024/2026 ACCs and move +2 days on the 2021/2022 ACCs. CEDARS instead aligns each forecast year to that year's real Jan-1 weekday
-and rotates one day too far for negative offsets; that rule reproduces CEDARS' published quarterly values exactly (kept as cedars_shift_for_year, reference
-only) but is not what the POC prices with.
+2025-chronology map of the 2021-2024 ACCs, with year_represented 2025), so they need no rotation on the 2024/2026 ACCs and move +2 days on the 2021/2022 ACCs. CEDARS' corrected 2028 table (the 2026 ACC,
+December 2026) uses this rule too. CEDARS' tables for the earlier ACCs instead align each forecast year to that year's real Jan-1 weekday and rotate one day
+too far for negative offsets; that rule reproduces those published quarterly values exactly (kept as cedars_shift_for_year, reference only) but is not
+what ReCET prices with.
 
 DEER CALENDAR (0.1.107): the legacy DEER profiles (end_use_name starting "DEER:") have no year in the catalog and are drawn on 1991 (1 January a Tuesday),
-so they move -1 day onto 2018 and +1 day onto 2020 / 2025. Until 0.1.107 they took the 2009 default (-3 days onto 2018). CEDARS' own 2028 table rotates them
-+2 days, as if they started on a Saturday; neither rule is the 1991 calendar.
+so they move -1 day onto 2018 and +1 day onto 2020 / 2025. Until 0.1.107 they took the 2009 default (-3 days onto 2018).
 """
 from __future__ import annotations
 
@@ -428,7 +428,8 @@ shift_for_year.year_independent = True      # engine.price_real_hourly shifts ea
 
 def cedars_shift_for_year(shape: np.ndarray, target_year: int, represents_year: int) -> np.ndarray:
     """REFERENCE ONLY -- not used by any pricing path. CEDARS' own get_alignment_offset()/align_weeks() (CEDARS_generate_avoided_costs V2/V3.pdf), which
-    reproduces CEDARS' published quarterly values exactly (CEDARS QAC Validation/full_8760_alignment_test.py) but has two errors: it aligns the profile to each
+    reproduces CEDARS' published quarterly values for the ACCs before the 2026 ACC exactly (CEDARS QAC Validation/full_8760_alignment_test.py; the corrected
+    2028 table uses shift_for_year's rule) but has two errors: it aligns the profile to each
     forecast year's real Jan-1 weekday although the ACC data follow 2018's weekdays in every year, and it rotates one day too far for negative offsets (k+1)."""
     tw, rw = datetime.date(target_year, 1, 1).weekday(), datetime.date(represents_year, 1, 1).weekday()
     direct, crossover = abs(rw - tw), (6 - rw) + (tw + 1)
