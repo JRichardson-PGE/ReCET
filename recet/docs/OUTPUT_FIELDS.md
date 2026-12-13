@@ -1508,7 +1508,7 @@ LifecycleNetGasNOx   = fg_net   * NOxfactor * G_lifecycle       LifecycleGrossGa
 
 #### `CreditedPA`
 
-The PA the measure is credited to: the PA of the measure's program in the `ProgramCost.csv` input, exactly as filed. Used for the portfolio summary's "credited PA" rows. Unit: Text.
+The PA the measure is credited to: the PA of the measure's program in the `ProgramCost.csv` input (its `PA` field), exactly as filed. Used for the portfolio summary's "credited PA" rows. `Prg_PA` is a different value, the administrator the program list gives, which differs for a statewide program. Unit: Text.
 
 * Statewide allocation **off**: the filed `PA`, so an unallocated statewide program (filed with `PA` = `SW`) shows **`SW`**, and an IOU's own program shows that IOU.
 * Statewide allocation **on**: the `ProgramCost.csv` rows are allocated like the measures (C15), so each allocated share of a statewide program (`<IOU>_SW_...`) shows
@@ -1607,7 +1607,7 @@ Prg_X = column X of the program-metadata row chosen for the measure (Prg_Matched
 
 | Column | Meaning | Example A | Example B |
 |---|---|---|---|
-| `Prg_PA` | The program administrator the program list gives (`SW` for a statewide program's `SW_...` row, the IOU for its `<IOU>_SW_...` rows). | PGE | PGE |
+| `Prg_PA` | The program administrator the program list gives (`SW` for a statewide program's `SW_...` row, the IOU for its `<IOU>_SW_...` rows). Not `CreditedPA`, the PA as filed in ProgramCost. | PGE | PGE |
 | `Prg_ProgramName` | The program's name. | Example Residential Program | Example Commercial Program |
 | `Prg_ProgramStatus` | Where the program is in its life, as the program list gives it (for example `active` or `closed`). | active | new |
 | `Prg_ProgramSegment` | The portfolio segment, as the program list gives it (for example `resource_acquisition` or `market_support`; blank on many older programs). Drives the summary's `program segment` rows. | resource_acquisition | market_support |

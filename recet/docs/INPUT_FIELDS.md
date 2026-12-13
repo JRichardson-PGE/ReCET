@@ -61,7 +61,7 @@ so they can be uploaded to the CET as they are.
 
 | Field | Type | Column | Description |
 |---|---|---|---|
-| `Sector` | text | required (may be left out: read as blank) | Measure-level sector aligned to the program business plan sectors. |
+| `Sector` | text | required (may be left out: read as blank) | Measure-level sector aligned to the program business plan sectors. Not the DEER sector, which a claim files separately as `DEER_Sector`. |
 | `DeliveryType` | text | carried | From DEER. Identifies program implementation strategy/method of delivering a measure to a customer (e.g. direct install). |
 | `BldgType` | text | carried | From DEER. Text codes that identify the building type/use and other parameters specific to that building use. For example, 'Com' = Commercial buildings. |
 | `MeasAppType` | text | carried | From DEER. The measure application identifies the context for the measure's installation. (e.g. accelerated replacement, new construction or behavioral). |
