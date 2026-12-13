@@ -987,7 +987,7 @@ Sums: `V_elec` = 5,841.50, `V_gas` = 3,454.03, `V_water` = 30.67. (Row 0: 34,200
 **C6 / C7 / C8 / C9.** Not a fuel-substitution measure, so `ElecBen` = `V_elec`, `GasBen` = `V_gas`, all supply costs 0; `Wt1 > 0` so `WaterEnergyBen` = `V_water`. `OtherBen` = 100 x (0.8) x (0 + 0 + 2) = 160; `OtherCost` = 100 x 0.8 x 1 = 80; `TaxCredits` = 100 x 0.8 x 5 = 400.
 Qm = (2028 - 2028) x 4 + 2 = 2, `PVF` = 1.01915^2 = 1.038667. `IncentsDI` = 100 x 40 = 4,000, `Rebates` = 2,000, so `RebatesandIncentsPV` = 6,000 / 1.038667 = 5,776.64. `GrossMeasCostPV` = 100 x 200 / 1.038667 = 19,255.4;
 excess = pos(4,000 / 1.038667 - 19,255.4) = 0; `GrossParticipantCostPV` = 19,255.4 - 5,776.64 = 13,478.82; `NetParticipantCostPV` = 0.9 x 13,478.82 = 12,130.94. Bill impact (C9): yr1 = 4, floor_rul = 2, boundary share 1, three billed years;
-`RateE` = 0.406249518 / 0.418437003 / 0.430990113 $/kWh for 2028 / 2029 / 2030, so `LifecycleBillReducElec` = 34,200 x 0.406249518 + 34,200 x 0.418437003 / 1.0766 + 0.4 x 34,200 x 0.430990113 / 1.0766^6 = 13,893.73 + 13,292.5 + 3,786.6 = 30,972.49.
+`RateE` = 0.389630494 / 0.401319409 / 0.413358991 $/kWh for 2028 / 2029 / 2030, so `LifecycleBillReducElec` = 34,200 x 0.389630494 + 34,200 x 0.401319409 / 1.0766 + 0.4 x 34,200 x 0.413358991 / 1.0766^6 = 13,325.36 + 12,748.58 + 3,631.51 = 29,705.46.
 
 **C11 / C12.** One measure, so its share is 1: `WeightedBenefits` = 1, `WeightedProgramCost` = 2,000 + 1,000 = 3,000; `SumCostsNPV` = 2,000 + 1,000 / 1.0766 = 2,928.85.
 `TotalSystemBenefit` = (5,841.50 + 3,454.03 + 30.67 + 160) - (0 + 0 + 0 + 80) = 9,406.19. `PACCostNoAdmin` = 5,776.64 + 80 = 5,856.64; `PACCost` = 2,928.85 + 5,856.64 = 8,785.49.
@@ -1004,12 +1004,12 @@ excess = pos(4,000 / 1.038667 - 19,255.4) = 0; `GrossParticipantCostPV` = 19,255
 | `OtherBen` | 160.00 | `PACCost` | 8,785.49 |
 | `OtherCost` | 80.00 | `TRCCostNoAdmin` | 17,987.57 |
 | `TaxCredits` | 400.00 | `TRCCost` | 20,916.42 |
-| `RebatesandIncentsPV` | 5,776.64 | `RIMCost` | 49,925.68 |
+| `RebatesandIncentsPV` | 5,776.64 | `RIMCost` | 49,647.00 |
 | `GrossParticipantCostPV` | 13,478.82 | `SCBCost` | 21,172.997 |
 | `NetParticipantCostPV` | 12,130.94 | `SCHCost` | 21,172.997 |
-| `LifecycleBillReducElec` | 30,972.49 | `TRCRatio` | 0.4727 |
-| `LifecycleBillReducGas` | 10,167.71 | `PACRatio` | 1.0798 |
-| `ElecBen_SB` | 6,688.34 | `RIMRatio` | 0.1900 |
+| `LifecycleBillReducElec` | 29,705.46 | `TRCRatio` | 0.4727 |
+| `LifecycleBillReducGas` | 11,156.06 | `PACRatio` | 1.0798 |
+| `ElecBen_SB` | 6,688.34 | `RIMRatio` | 0.1911 |
 | `ElecBen_SH` | 7,296.37 | `SCBRatio` | 0.5289 |
 | `GasBen_SB` | 4,314.29 | `SCHRatio` | 0.5917 |
 | `GasBen_SH` | 5,033.34 | `FirstYearNetElecCO2` | 6.84 |
