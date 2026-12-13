@@ -108,7 +108,7 @@ flowchart TB
     accTitle: ReCET's layers
     accDescr: Four layers: the interfaces (window, command line, web) hand a RunConfig to the job layer, which runs the pricing core and writes the outputs; the pricing core reads through the data access layer.
     IF["Interfaces<br/>gui.py, gui_editor.py, gui_results.py, gui_templates.py<br/>cli.py<br/>web/: app, runner, edit_api, eta, jobzip, auth, db"]
-    JOB["Job layer<br/>jobs.py: RunConfig, run_job, run_compare<br/>chunked.py: runs in parts; progress.py<br/>preflight.py, filing_rules.py<br/>runtime.py, overrides.py, versions.py<br/>workbook.py, templates.py, programs.py, editor.py"]
+    JOB["Job layer<br/>jobs.py: RunConfig, run_job, run_compare<br/>chunked.py: runs in parts; progress.py<br/>preflight.py, filing_rules.py, passing.py<br/>runtime.py, overrides.py, versions.py<br/>workbook.py, templates.py, programs.py, editor.py"]
     CORE["Pricing core<br/>run_poc.py: every pricing step, in order<br/>pipeline/engine.py: electric, gas, bills,<br/>participant costs<br/>pipeline/cost_tests.py, test_evaluator.py,<br/>input_streams.py: program costs, cost tests<br/>and input streams from the set<br/>pipeline/emissions.py, components.py, profile8760.py<br/>pipeline/data_loading.py, statewide_allocation.py,<br/>discount_settings.py, rate_schedules.py"]
     DATA["Data access<br/>pipeline/acc_store.py: memory-mapped ACC<br/>pipeline/real_avoided_cost_v2.py: price lookups<br/>pipeline/real_impact_profiles.py, system_zones.py<br/>pipeline/gas_avoided_cost.py, gas_savings_profiles.py<br/>pipeline/delimited.py, fieldnames.py,<br/>paths.py, datapack.py"]
     OUT["Outputs<br/>outputs.py: tables, summary, file formats<br/>results_view.py, key_metrics.py<br/>field_docs.py, output_templates.py"]
@@ -152,6 +152,7 @@ Every module in the package. Paths are relative to `recet/`.
 | `chunked.py` | job | a large job run in parts, in two passes |
 | `progress.py` | job | stage and time-left reports for the progress bar |
 | `preflight.py` | job | the input check before any pricing |
+| `passing.py` | job | price what passes: leaves out the records with a record-level format problem and lists them |
 | `filing_rules.py` | job | CEDARS' claims and budget-filing rules as a versioned rule library, and the rule runner for rules kept as data (conditions across tables, on the program or the filer, groups, date tests) |
 | `runtime.py` | job | points the pipeline at a run's ACC and supplied files; clears caches between runs |
 | `overrides.py` | job | loading and checking supplied files (profiles, ACC files, run parameters, factors) |
