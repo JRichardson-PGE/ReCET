@@ -94,6 +94,7 @@ REFUSED = [
     ("components", "ACC components"), ("portfolio_8760", "the combined 8,760 profile"),
     ("compare_with", "a comparison with another ACC"), ("cet_outputs", "a comparison with a CET outputs file"),
     ("filing_validation", "CEDARS filing checks (a filing accepts only ReCET's current release)"),
+    ("price_what_passes", "leaving out the records with a format problem (CET stops on any)"),
     ("preflight_only", "Check inputs only (that is ReCET's input check)"),
     ("cost_test_set", "a cost-test definition set (a replica's tests are its release's own)"),
 ]

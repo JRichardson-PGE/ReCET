@@ -3,6 +3,16 @@
 ReCET's releases, newest first. Each entry says what changed, why, and how it was checked; the version is `recet/__init__.py`'s `__version__`.
 Releases before 0.1.31 are not recorded here.
 
+- 0.1.110 (2026-12-13, Jake): price what passes, an option (`RunConfig.price_what_passes`, `--price-what-passes`, any job spec's settings). Off, as
+  before and as in CET, any record-level format problem stops the run. On, the records with one are left out and the rest are priced: a blank or
+  repeated CEInputID (every copy of a repeated one), a ClaimYearQuarter not like 2028Q1, an IOU_AC_Territory not one of the four, a non-numeric value, a
+  required value left blank, a negative life, RUL_Yrs above EUL_Yrs. Each record left out is listed with its problem in the new
+  `left_out_records_acc<v>` table, `run_settings.json` records the counts under `price_what_passes`, and a note says how many. A problem with the file
+  itself, an unreadable ProgramCost.csv or an ACCVersion that cannot be priced still stops the run, and so does a job with every record left out. The
+  checks are preflight's own (`preflight.record_checks`, now one definition that preflight and `passing.py` share; preflight's report is unchanged), and
+  Measure.csv is read in blocks, so a 2,000,000-record job is never in memory whole. A CET replica refuses the option. Checked by tests/test_passing.py
+  (each problem, repeats across blocks, a run whole and in parts, a run with nothing left) and the existing preflight and parts tests.
+
 - 0.1.109 (2026-12-11, Jake): the packaged System zone catalog is rebuilt again after CEDARS revised the 8,760s of its 72 new Room AC/HP profiles
   (ids 31053-31124, every zone; the hourly values move by up to 0.022). The library file's size changed with them, so the 0.1.108 catalog no longer matched it
   and every System measure's zone was being calculated at run time. Against 0.1.108, one profile chooses another zone: 31061 (PG&E) on the 2024 ACC, climate

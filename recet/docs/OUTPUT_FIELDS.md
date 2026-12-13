@@ -2163,6 +2163,25 @@ is not a claim code). A number reads as written: `2027.0` is `2027` in a list, a
 and reported as not checked when the library is not installed. `UploadPA-YYYY` (budget filing `CEInputID`) is a prefix: a PA code in effect that year (the filer's own, or `SW`, when the
 check says who files), a dash and the filing year, then anything but another digit, as in `PGE-2028-...` or `PGE-2028Q4-...` (not `PGE-20281`). Checked on the 100,000 records of PG&E's 2028-2031 consolidated filings, which CEDARS accepted: no record is rejected under either set.
 
+### 2.10b `left_out_records_acc<version>` (price what passes)
+
+With **price what passes** on (`price_what_passes`, `--price-what-passes`), a record with a record-level format problem is left out and the rest are
+priced, where without it any such problem stops the run. The problems are preflight's record-level errors: a blank or repeated `CEInputID` (every copy of
+a repeated one is left out, since which copy was meant cannot be told), a `ClaimYearQuarter` not like `2028Q1`, an `IOU_AC_Territory` not one of the four, a
+non-numeric value, a required value left blank, a negative life and `RUL_Yrs` above `EUL_Yrs`. A problem with the file itself (no delimiter, a required
+column missing), an unreadable `ProgramCost.csv` or an `ACCVersion` that cannot be priced still stops the run. A run with every record left out stops too.
+
+Written only when a record was left out: one row per record and problem, in the file's order. The measure-level table and every other output hold the
+priced records only; `run_settings.json` records the counts under `price_what_passes`, and the run's notes say how many were left out.
+
+| Column | Meaning |
+|---|---|
+| `Record` | The record's number in `Measure.csv`, the first record 1 (the header is not counted). |
+| `CEInputID` | The record's `CEInputID`, as given (blank when that is the problem). |
+| `Column` | The column with the problem. |
+| `Problem` | Preflight's code for it: `blank_id`, `duplicate_id`, `bad_claim_year_quarter`, `bad_iou`, `non_numeric`, `blank_required_value`, `negative_life` or `rul_above_eul`. |
+| `Message` | The problem in words, as `preflight.txt` gives it. |
+
 ### 2.11 `field_definitions_acc<version>`
 
 One row per column of the measure-level file, in the file's order: what each column is, from this document (section 1) or, for an echoed

@@ -10,6 +10,7 @@ Files written to the run folder (`<out_dir>/<run name>_<acc>/`):
   preflight.txt                  the input check that ran first
   preflight.json                 the same check as JSON (ok, stats, issues), read by the web app's Validate inputs panel
   run_settings.json              everything needed to reproduce the run (options, resolved ACC files, supplied files with sizes, package version, timings)
+  left_out_records_<acc>         (price what passes, when any record was left out) each record left out for a format problem: its number, CEInputID, column and problem
   field_definitions_<acc>        one row per column of the measure-level file, in order: its definition, documentation link and data-dictionary attributes (field_docs.py, field_attributes.py)
   key_metrics_<acc>              the headline results with their definitions, and the main drivers by program, sector and end use (key_metrics.py)
   statewide_reconciliation_<acc> (statewide allocation) each statewide program's allocated fields: total before allocation, each IOU's share, the difference
@@ -84,6 +85,8 @@ class RunConfig:
     excel_max_rows: int = 50_000             # an xlsx table with more rows than this is written as excel_fallback instead (outputs.ExcelLimit)
     excel_fallback: str = "csv.zip"          # csv.zip | csv | parquet: every table of a run whose measures are over excel_max_rows (run_format)
     preflight_only: bool = False
+    price_what_passes: bool = False          # leave out the Measure.csv records with a record-level format problem and price the rest (passing.py);
+                                             # off = any format problem stops the run, as in CET
     filing_validation: str = ""              # "" | "claims" | "budget_filing": also apply CEDARS' upload checks for that filing (filing_rules.py); flags, never stops
     filing_year: int | None = None           # the filing's year for the rules that name it (default: each record's claim year; ProgramCost: the earliest)
     output_template: list[str] = field(default_factory=list)   # the measure-level file's columns, in order (output_templates.py); empty = every column
@@ -118,6 +121,7 @@ class RunConfig:
 @dataclass
 class RunResult:
     run_dir: Path
+    left_out: object | None = None           # with price_what_passes: the records left out (passing.LeftOut), when any were
     files: dict[str, Path] = field(default_factory=dict)
     totals: dict[str, float] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
@@ -290,7 +294,7 @@ def write_settings(cfg: RunConfig, acc, run_dir: Path, result: RunResult, t_star
                                                                        ("sw_factors", cfg.sw_factors_file), ("programs", cfg.programs_file),
                                                                        ("acc_electric", cfg.acc_electric_file),
                                                                        ("acc_gas", cfg.acc_gas_file)) if v},
-        "inputs": {"measures": str(cfg.measures), "programcost": str(cfg.programcost or ""), "measures_priced": measures_priced, "first_year": base_year},
+        "inputs": {"measures": str(result.left_out.source if result.left_out is not None else cfg.measures), "programcost": str(cfg.programcost or ""), "measures_priced": measures_priced, "first_year": base_year},
         "totals": result.totals,
     }
     if parts:
@@ -299,6 +303,8 @@ def write_settings(cfg: RunConfig, acc, run_dir: Path, result: RunResult, t_star
         settings["filing_validation"] = result.filing_rules
     if result.acc_check:
         settings["acc_check"] = result.acc_check
+    if result.left_out is not None:
+        settings["price_what_passes"] = result.left_out.record()
     if result.cost_tests is not None:
         settings["cost_tests"] = result.cost_tests.record()
         from . import cost_test_sets
@@ -430,6 +436,25 @@ def apply_draft(acc, cfg: RunConfig, supplied: bool = False):
     return dataclasses.replace(acc, label=acc.label + DRAFT_LABEL, notes=[*acc.notes, note])
 
 
+def leave_out_failing(cfg: RunConfig, run_dir: Path, tag: str, result: RunResult, log: Log) -> None:
+    """Price what passes: the records with a record-level format problem are left out and listed (left_out_records_<tag>), and the run
+    prices the rest (cfg.measures, this run's own copy of the config, points at them). Nothing changes when no record has such a problem."""
+    from . import outputs, passing
+    left = passing.leave_out(cfg.measures, run_dir / "_passing", rows=cfg.chunk_size or passing.BLOCK_ROWS)
+    if left is None:
+        log("price what passes: no record has a format problem")
+        return
+    result.left_out = left
+    result.files["left_out_records"] = outputs.write_table(left.table, run_dir / f"left_out_records_{tag}", cfg.output_format,
+                                                           excel_limit(cfg, result, log))
+    result.notes.append(left.note())
+    log(left.note())
+    if not left.kept:
+        shutil.rmtree(run_dir / "_passing", ignore_errors=True)
+        raise RuntimeError("every record has a format problem, so nothing was priced (see the left-out records table)")
+    cfg.measures = str(left.measures)
+
+
 def run_job(cfg: RunConfig, log: Log = print) -> RunResult:
     from .cet_versions import job as cet_job
     if cet_job.release_of(cfg.engine) is not None:
@@ -446,6 +471,8 @@ def run_job(cfg: RunConfig, log: Log = print) -> RunResult:
     acc, user_profiles, user_gas = prepare(cfg, run_dir, log)
     tag = f"acc{acc.key}"
     result.notes += [n for n in acc.notes if "DRAFT ACC" in n]
+    if cfg.price_what_passes:
+        leave_out_failing(cfg, run_dir, tag, result, log)
 
     # ---- a large job is run in parts (chunked.py): split Measure.csv once, here
     from .pipeline import delimited
@@ -472,6 +499,7 @@ def run_job(cfg: RunConfig, log: Log = print) -> RunResult:
             size = sum(f.stat().st_size for f in parts_dir.rglob("*") if f.is_file())
             log(f"(the parts folder, kept reads included, used {size / 1e6:,.0f} MB of disk; deleted)")
             shutil.rmtree(parts_dir, ignore_errors=True)
+        shutil.rmtree(run_dir / "_passing", ignore_errors=True)   # price what passes: the records that passed, a copy of the input
     progress.report("done")
     return out
 
