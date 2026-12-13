@@ -3,6 +3,9 @@
 ReCET's releases, newest first. Each entry says what changed, why, and how it was checked; the version is `recet/__init__.py`'s `__version__`.
 Releases before 0.1.31 are not recorded here.
 
+- 0.1.113 (2026-12-13, Jake): documentation only, no change to any run or output. Three field definitions now say which look-alike field they are not,
+  from the CEDARS data dictionary review: `Sector` (not `DEER_Sector`, which a claim files separately), `CreditedPA` (the ProgramCost `PA` as filed) and
+  `Prg_PA` (the program list's administrator, not `CreditedPA`). Checked by the documentation tests.
 - 0.1.112 (2026-12-13, Jake): documentation only, no change to any run or output. CEDARS corrected its 2028 avoided cost tables (the 2026 ACC) in December
   2026, and the docs now say where CEDARS does what ReCET does. Removed: CEDARS' 2028 table rotating legacy DEER profiles +2 days (it now uses 1991, C4.2,
   and the `real_impact_profiles` notes). Narrowed to the ACCs before the 2026 ACC: CET's per-forecast-year weekday shift with its one-day error (C4.2,
