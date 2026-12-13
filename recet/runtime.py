@@ -35,20 +35,22 @@ def switch_acc(acc) -> None:
 
 
 def apply(acc, *, user_profiles=None, user_gas_profiles=None, run_parameters=None, sw_factors=None, programs=None, reference_dir=None,
-          sw_factors_replace: bool = False, programs_replace: bool = False) -> None:
+          sw_factors_replace: bool = False, programs_replace: bool = False, rates=None) -> None:
     """Point the pipeline at this run's ACC files and overrides.
 
     acc: versions.ResolvedAcc. Every electric measure, SCG included, is priced on the 8,760 path. user_profiles: overrides.UserProfiles or None. user_gas_profiles: {name: array(12)} or None.
     run_parameters: overrides.load_run_parameters' table or None. sw_factors: overrides.load_sw_factors' table or None; sw_factors_replace: that table is the
     whole factor table (else its rows replace / extend the built-in one).
-    programs: programs.load_programs' table or None; programs_replace: that table is the whole program table."""
+    programs: programs.load_programs' table or None; programs_replace: that table is the whole program table.
+    rates: overrides.load_rates' tables (their ACC filled in) or None: supplied retail rates."""
     global _LAST
     _LAST = dict(user_profiles=user_profiles, user_gas_profiles=user_gas_profiles, run_parameters=run_parameters, sw_factors=sw_factors, programs=programs,
-                 sw_factors_replace=sw_factors_replace, programs_replace=programs_replace)
+                 sw_factors_replace=sw_factors_replace, programs_replace=programs_replace, rates=rates)
     if reference_dir is not None:
         paths.set_reference_dir(reference_dir)
     paths.configure_runtime(acc_electric=acc.electric, acc_gas=acc.gas)
-    from .pipeline import discount_settings, gas_savings_profiles, real_impact_profiles, statewide_allocation
+    from .pipeline import discount_settings, gas_savings_profiles, rate_schedules, real_impact_profiles, statewide_allocation
+    rate_schedules.set_user_rates(rates)
     real_impact_profiles.set_user_profiles(user_profiles)
     gas_savings_profiles.set_user_profiles(user_gas_profiles)
     discount_settings.set_user_parameters(run_parameters)

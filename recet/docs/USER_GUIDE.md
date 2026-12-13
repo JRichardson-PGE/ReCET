@@ -29,11 +29,13 @@ that the tool can calculate: benefits, supply costs, participant and bill-impact
 | `2021` | the 2021 ACC (TRC only: no societal tests) | 2022 |
 | `2022` | the 2022 ACC (TRC only: no societal tests) | 2024 |
 | `2024` | the 2024 ACC | 2026 |
-| `2026` | the 2026 ACC (final, v1b) | 2027 (the 2026 ACC is CET's Avoided Cost Version 2028, which has no rows in the CET tables ReCET ships; the rows labeled 2027, a corrected Version 2026, hold the same values as 2026) |
+| `2026` | the 2026 ACC (final, v1b) | 2027 for discount rates and emissions (the 2026 ACC is CET's Avoided Cost Version 2028, which has no rows in those CET tables; the rows labeled 2027, a corrected Version 2026, hold the same values as 2026); 2028 for retail rates (published with the 2026 ACC) |
 
 You can replace 8,760-hour load profiles, gas monthly profiles and the ACC files themselves with your own; a supplied item that **matches** a built-in one replaces it, one that matches nothing is added. The avoided costs and load
 profiles are ReCET's own (the ACC releases and CEDARS' profile library); from CET it uses only its run parameters (discount rates, base year, gas CO2), its combustion-type
 factors (gas NOx), its NOx / PM10 factors (only with an ACC file that lacks the hourly NOx / PM10 rates) and its retail rate schedules, picked by ACC version.
+A run can also be given its own retail rates (`--rates`, or **Retail rates** on New run; `recet template rates` writes an ACC's built-in rates to edit): a
+utility listed in the file replaces the built-in rates of that ACC. SCG's electric bills are priced on SCE's rates and SCE's gas bills on SCG's.
 
 ---------------------------------------------------------------------------------------------------------------------------------
 

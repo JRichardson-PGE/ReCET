@@ -159,7 +159,7 @@ def _parse_tables(body: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
 
 # ------------------------------------------------------------------------------------------------------------------------- run support
 # RunConfig fields of the supplied files a run can carry over to a rerun (the New run page's optional uploads)
-CARRY_FIELDS = ("profiles_8760_file", "profiles_gas_file", "run_parameters_file", "sw_factors_file", "programs_file", "cet_outputs")
+CARRY_FIELDS = ("profiles_8760_file", "profiles_gas_file", "run_parameters_file", "sw_factors_file", "programs_file", "rates_file", "cet_outputs")
 SETTING_FLAGS = ("components", "allocate_statewide", "preflight_only", "include_societal", "emissions")
 
 

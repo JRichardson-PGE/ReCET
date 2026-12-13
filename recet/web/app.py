@@ -64,6 +64,7 @@ UPLOADS = {
     "run_parameters": ("run_parameters_file", (".csv", ".parquet", ".xlsx"), "Run parameters"),
     "sw_factors": ("sw_factors_file", (".csv", ".parquet", ".xlsx"), "Statewide allocation factors"),
     "programs": ("programs_file", (".csv", ".parquet", ".xlsx"), "Program metadata"),
+    "rates": ("rates_file", (".xlsx", ".zip", ".csv", ".parquet"), "Retail rates"),
     "cet_outputs": ("cet_outputs", (".csv",), "CET outputs to compare against"),
     "cost_tests": ("cost_test_set", (".yaml", ".yml"), "Cost-test set (YAML; analysis runs only)"),
 }
@@ -73,12 +74,13 @@ TEMPLATE_FILES = {
     "run-parameters": ("template_run_parameters.csv", "Run parameters"),
     "sw-factors": ("template_sw_allocation_factors.csv", "Statewide allocation factors"),
     "programs": ("template_programs.csv", "Program metadata"),
+    "rates": ("template_retail_rates.xlsx", "Retail rates (the built-in rates of the ACC, to edit)"),
     "profiles-8760": ("template_electric_8760_profiles.csv", "8,760 electric profiles"),
     "profiles-gas": ("template_gas_monthly_profiles.csv", "Gas monthly profiles"),
 }
 # the template offered beside each upload on the New run page: upload field -> TEMPLATE_FILES key
 UPLOAD_TEMPLATES = {"workbook": "workbook", "job_zip": "measure", "profiles_8760": "profiles-8760", "profiles_gas": "profiles-gas",
-                    "run_parameters": "run-parameters", "sw_factors": "sw-factors", "programs": "programs"}
+                    "run_parameters": "run-parameters", "sw_factors": "sw-factors", "programs": "programs", "rates": "rates"}
 STATUS_TEXT = {"queued": "Queued", "running": "Running", "finished": "Finished", "failed": "Failed", "cancelled": "Stopped", "expired": "Expired"}
 
 

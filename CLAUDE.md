@@ -45,6 +45,9 @@ TOU work) stays in that repo; its CLAUDE.md and `poc/README.md` hold the evidenc
   ACC 2020-2028 with its filings' short names and its claim years; dimmed = not in versions.BUILTIN (not by the server's ACC list). That table is also the source for the preflight's ACC check (0.1.47). The desktop window and the outputs'
   POC_ACC label still show both names (`versions.acc_label`, "2024 ACC (Avoided Cost Version 2026)", as of 2026-10-22); the 2026 ACC is Avoided
   Cost Version 2028 (Jake, 2026-11-20). CET has no Version 2028 rows yet, so its tables are read from CET's Version 2027 rows, a corrected Version 2026 for the 2024 ACC with the same values (`AVOIDED_COST_VERSION`; tables read through `versions.CET_VERSION_TO_ACC`). Never call the 2026 ACC Version 2027 in docs or pages.
+  The retail rate tables are the exception (0.1.114): CEDARS published CET Version 2028 rates with the 2026 ACC, and `rate_schedules.RATE_CET_VERSION` reads them
+  for it. SCG electric bills use SCE's rates and SCE gas bills SCG's (`cet_tables/rate_stand_ins.csv`, Jake 2026-12-13); a run's supplied rates (`rates_file`) replace
+  the built-in rows of their (ACC, PA), which is how the CEDARS platform passes each utility's published rate set.
   Inside the packaged CET exports CET's numbers are mapped on read.
 - Each ACC's hourly data follow one calendar's weekdays: 2018 for 2024/2026, 2020 for 2021/2022, 2025 for 2020 (read from the file's hour stamps,
   `real_impact_profiles.acc_calendar_year`). An ACC year always has 8,760 hours (the last day of a leap year is dropped); never add leap-day handling.
