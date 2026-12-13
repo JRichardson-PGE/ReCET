@@ -55,7 +55,7 @@
   <details>
     <summary>Optional supplied files</summary>
     <p class="muted small">Each replaces the matching built-in rows for this run only. A file chosen here wins over the workbook's sheet.</p>
-    {% for k in ('profiles_8760', 'profiles_gas', 'run_parameters', 'sw_factors', 'programs', 'cet_outputs') %}
+    {% for k in ('profiles_8760', 'profiles_gas', 'run_parameters', 'sw_factors', 'programs', 'rates', 'cet_outputs') %}
     <label class="file">{{ uploads[k][2] }} <input type="file" name="{{ k }}" accept="{{ uploads[k][1]|join(',') }}"> {{ template_link(k) }}</label>
     {% endfor %}
   </details>

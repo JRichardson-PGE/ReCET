@@ -21,6 +21,7 @@ from recet.pipeline.engine import price_bill_impact
 E3_VERSION = 2027   # the raw CET export rows (Version 2027) the 2026 ACC's settings come from; reference_calc reads them directly, so this also checks
                     # the tool's ACC -> CET version mapping
 assert versions.CET_VERSION_TO_ACC[E3_VERSION] == versions.BUILTIN["2026"].acc
+RATE_VERSION = 2028   # the retail rates published with the 2026 ACC (CET Version 2028; the other CET tables have no 2028 rows yet)
 YEARS = (2028, 2029)                                           # shorter than the longest measure life on purpose: later years use the last one
 I = np.arange(8760)
 HOD, DOY = I % 24, I // 24
@@ -206,8 +207,8 @@ def reference_outputs(meb: float, mec: float, hourly_nox_pm10: bool = False) -> 
         e.update({f"{k}_SCT": p2[k] for k in ref.PARTICIPANT_SCT})                    # the tool's _SCT participant columns
         e.update(ref.savings(raw, d, meb))
         e.update(ref.discounted_savings(raw, d, st["annual"], st["qtr"], first_year, meb))
-        rates_e = ref.rate_series("elec", "PGE", E3_VERSION, raw["AC_Elec_Target_Sector"])
-        rates_g = ref.rate_series("gas", "PGE", E3_VERSION, raw["AC_Gas_Target_Sector"])
+        rates_e = ref.rate_series("elec", "PGE", RATE_VERSION, raw["AC_Elec_Target_Sector"])
+        rates_g = ref.rate_series("gas", "PGE", RATE_VERSION, raw["AC_Gas_Target_Sector"])
         fe = (d["ntg_kwh"] + meb) / d["ntg_kwh"] if (meb and d["ntg_kwh"] > 0) else 1.0           # C9: bill impacts use NTG + MEB as well
         ft = (d["ntg_therm"] + meb) / d["ntg_therm"] if (meb and d["ntg_therm"] > 0) else 1.0
         pv_e = ref.bill_pv(d, fe * d["AC_Net_kWh_1st_Baseline"], fe * d["AC_Net_kWh_2nd_Baseline"], rates_e, st["annual"], st["base_year"])

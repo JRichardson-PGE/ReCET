@@ -36,7 +36,7 @@ SHA256 = re.compile(r"^[0-9a-f]{64}$")
 # job spec input name -> RunConfig field (job_zip is unpacked into measures / programcost)
 FILE_INPUTS = {"measures": "measures", "programcost": "programcost", "workbook": "workbook", "profiles_8760": "profiles_8760_file",
                "profiles_gas": "profiles_gas_file", "run_parameters": "run_parameters_file", "sw_factors": "sw_factors_file", "programs": "programs_file",
-               "acc_electric": "acc_electric_file", "acc_gas": "acc_gas_file", "cet_outputs": "cet_outputs", "cost_tests": "cost_test_set"}
+               "rates": "rates_file", "acc_electric": "acc_electric_file", "acc_gas": "acc_gas_file", "cet_outputs": "cet_outputs", "cost_tests": "cost_test_set"}
 INPUTS = ("job_zip", *FILE_INPUTS)
 # RunConfig fields a spec does not set in `settings`: files (inputs), folders and names (the worker's), the engine and format (their own blocks), test hooks
 # (cost_test_set is both: a built-in set's id in settings, or a supplied set file in inputs.cost_tests)

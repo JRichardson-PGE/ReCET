@@ -179,6 +179,17 @@ def programs_record(cfg, spec: dict | None = None) -> dict:
     return {"table": programs.BUILTIN_CSV.stem, "sha256": sha256_file(programs.BUILTIN_CSV)}
 
 
+def rates_record(cfg, spec: dict | None = None, used: dict | None = None) -> dict | None:
+    """The retail rates the run used (rate_schedules.record, from run_settings.json), with a supplied file's URI and SHA-256."""
+    if used is None:
+        return None
+    rec = dict(used)
+    if cfg.rates_file:
+        uri = jobspec.input_uri(spec["inputs"]["rates"])[0] if spec and "rates" in spec.get("inputs", {}) else None
+        rec["file"] = {"file": uri, "sha256": sha256_file(Path(cfg.rates_file))}
+    return rec
+
+
 def check_allocation(spec: dict, cfg) -> None:
     want = spec.get("allocation_version")
     if want:
@@ -432,6 +443,7 @@ def make_receipt(spec, spec_sha, cfg, result, run_dir: Path, inputs, ref, ref_fi
         "run_parameters": run_parameters_record(cfg, acc.get("settings_acc_version")),
         "allocation": allocation_record(cfg, spec),
         "programs": programs_record(cfg, spec),
+        "rates": rates_record(cfg, spec, settings.get("rates")),
         "rule_set": settings.get("filing_validation"),
         "cost_tests": settings.get("cost_tests"),
         "outputs": outputs,

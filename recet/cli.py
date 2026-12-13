@@ -9,6 +9,7 @@
     recet template all --out templates      every template + INPUT_FORMATS.md
     recet template workbook --out job.xlsx  an Excel job workbook (Measure, ProgramCost, RunParameters, SWAllocation, Programs, GasProfilesMonthly, ElectricProfiles8760)
     recet template workbook --example --out example.xlsx   the same with the example job's made-up rows in every sheet
+    recet template rates --acc 2026 --out rates.xlsx       the 2026 ACC's built-in retail rates (four sheets), to edit and pass with --rates
     recet template export-profile --end-use "28 = Res. New Const. Lighting" --pa PGE --sector Residential --out shape.csv
     recet check acc-electric FILE | acc-gas FILE | profiles-8760 FILE | profiles-gas FILE | run-parameters FILE | sw-factors FILE | programs FILE
     recet data status | set-dir PATH | build DEST | verify DIR [--full] | pack DIR OUT | unpack PARTS DEST | clear-cache
@@ -51,6 +52,8 @@ def _add_run_options(ap: argparse.ArgumentParser) -> None:
     g.add_argument("--programs", dest="programs_file", help="program metadata (CEDARS Programs list layout): replace / extend the built-in table")
     g.add_argument("--programs-replace", action="store_true", default=None,
                    help="the --programs table is the whole program table: the built-in CEDARS Programs list is not used")
+    g.add_argument("--rates", dest="rates_file",
+                   help="retail rates (CET's rate tables: a workbook, zip of CSVs or one table; `recet template rates`): a supplied ACC and PA replace the built-in rows")
     g.add_argument("--profiles-8760", dest="profiles_8760_file", help="supplied 8,760 electric profiles (replace matching library profiles)")
     g.add_argument("--profiles-gas", dest="profiles_gas_file", help="supplied gas monthly profiles (replace matching library profiles)")
     g.add_argument("--no-normalize-profiles", dest="normalize_profiles", action="store_false", default=None, help="error instead of rescaling profiles that do not sum to 1")
@@ -303,7 +306,7 @@ def build_parser() -> argparse.ArgumentParser:
         _add_run_options(p)
         p.set_defaults(func=_cmd_run)
     p = sub.add_parser("template", help="write a template for a supplied input")
-    p.add_argument("kind", choices=["all", "workbook", "profiles-8760", "profiles-gas", "acc-electric", "acc-gas", "run-parameters", "sw-factors", "programs",
+    p.add_argument("kind", choices=["all", "workbook", "profiles-8760", "profiles-gas", "acc-electric", "acc-gas", "run-parameters", "sw-factors", "programs", "rates",
                                     "measure", "programcost", "export-profile"])
     p.add_argument("--out", required=True, help="file (a folder for `all`)")
     p.add_argument("--acc", default="2026", help="which built-in ACC the ACC templates are sliced from")

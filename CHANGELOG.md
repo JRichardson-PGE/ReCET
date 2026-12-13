@@ -3,6 +3,18 @@
 ReCET's releases, newest first. Each entry says what changed, why, and how it was checked; the version is `recet/__init__.py`'s `__version__`.
 Releases before 0.1.31 are not recorded here.
 
+- 0.1.114 (2026-12-13, Jake): retail rates per ACC. (1) The 2026 ACC's bill impacts now use CET's Version 2028 retail rates, which CEDARS published
+  with the 2026 ACC in December 2026 (electric and gas rates and both sector mappings, added to `data/cet_tables/rate_schedule_*.parquet`); before, they used
+  the Version 2027 rows, a copy of the 2024 ACC's. Against those, the 2028 electric rates differ by -8.9% to +3.9% and the gas rates by -17% to +62%. The other CET
+  tables have no Version 2028 rows and still read Version 2027 for the 2026 ACC. (2) SCG sells no electricity and SCE no gas: an SCG measure's electric bill is
+  priced on SCE's rates and an SCE measure's gas bill on SCG's, on every ACC (`data/cet_tables/rate_stand_ins.csv`, Jake 2026-12-13). CET copies the rows
+  instead and has no copies for the 2022 ACC and earlier, so those bills were blank there and now have values. (3) Sector and schedule names match ignoring
+  case, as CET's SQL does (CET's 2028 PG&E rates name the schedule `AGRICULTURAL`, its mapping `Agricultural`). (4) A run can be given its own retail rates:
+  `rates_file` / `--rates` / New run's **Retail rates** / job spec input `rates`, a workbook, zip or table of CET's four rate tables
+  (`overrides.load_rates`, INPUT_FIELDS 4.9); the supplied rows of an (ACC, utility) replace that table's built-in rows. `recet template rates --acc 2026` writes
+  an ACC's built-in rates to edit. `run_settings.json` and `receipt.json` record per ACC and table which utilities' rates were supplied (`rates`). The CEDARS
+  platform will pass each utility's published rate set this way. Checked by tests/test_rates.py and the reference calculation (tests/reference_calc.py now
+  reads the Version 2028 rates); the regression fixtures (2024 ACC jobs, no SCG electric or SCE gas bills) are unchanged.
 - 0.1.113 (2026-12-13, Jake): documentation only, no change to any run or output. Three field definitions now say which look-alike field they are not,
   from the CEDARS data dictionary review: `Sector` (not `DEER_Sector`, which a claim files separately), `CreditedPA` (the ProgramCost `PA` as filed) and
   `Prg_PA` (the program list's administrator, not `CreditedPA`). Checked by the documentation tests.

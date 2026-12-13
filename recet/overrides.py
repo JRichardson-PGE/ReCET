@@ -8,6 +8,7 @@ Six kinds, each with a template (`recet.templates`, `recet template ...`, or the
 4. gas ACC (monthly components)           -> `check_gas_acc` / `prepare_gas_acc`
 5. run parameters (RunParameters table)   -> `load_run_parameters`  (one row per PA: discount rates, base year, gas CO2; a supplied PA replaces the built-in row)
 6. SW allocation factors                  -> `load_sw_factors`      (the built-in table's layout; a supplied (Year, ProgramID) replaces the built-in row)
+7. retail rates                           -> `load_rates`           (CET's four rate tables; a supplied (ACC, PA) replaces that table's built-in rows)
 
 Matching rules ("if a profile matches an existing defined version, the separate input replaces it"):
 
@@ -621,3 +622,156 @@ def load_sw_factors(path: str | Path) -> tuple[pd.DataFrame, list[str]]:
             notes.append(f"{k}s do not sum to 1 (or 0) across the four IOUs on {int(off.sum())} row(s), e.g. {df.loc[off, ['Year', 'ProgramID']].values.tolist()[:3]}: "
                          "the allocated shares will not add up to the program's total")
     return df, notes
+
+
+# ======================================================================================================================================
+# 7. Retail rates (the bill impacts, C9)
+# ======================================================================================================================================
+RATE_TABLES = {  # table -> (required columns, its names in a workbook / zip, CET's export name)
+    "electric_rates": (["PA", "Schedule", "Year", "RateE"], ("ElectricRates", "RateScheduleElec")),
+    "gas_rates": (["PA", "Schedule", "Year", "RateG"], ("GasRates", "RateScheduleGas")),
+    "electric_mapping": (["PA", "TargetSector", "Schedule"], ("ElectricMapping", "RateScheduleElecMapping")),
+    "gas_mapping": (["PA", "GasSector", "Schedule"], ("GasMapping", "RateScheduleGasMapping")),
+}
+
+
+def _rate_table_name(name: str) -> str | None:
+    n = Path(name).stem.lower().replace("e3", "", 1) if Path(name).stem.lower().startswith("e3") else Path(name).stem.lower()
+    for key, (_cols, names) in RATE_TABLES.items():
+        if n in {x.lower() for x in names}:
+            return key
+    return None
+
+
+def _rate_table_kind(df: pd.DataFrame) -> str | None:
+    cols = {str(c).strip().lower() for c in df.columns}
+    if "ratee" in cols:
+        return "electric_rates"
+    if "rateg" in cols:
+        return "gas_rates"
+    if "targetsector" in cols:
+        return "electric_mapping"
+    if "gassector" in cols:
+        return "gas_mapping"
+    return None
+
+
+def load_rates(path: str | Path) -> tuple[dict[str, pd.DataFrame], list[str]]:
+    """Retail rates: any of CET's four rate tables, as a workbook (sheets ElectricRates, GasRates, ElectricMapping, GasMapping, or CET's names
+    E3RateScheduleElec ...), a zip of CSVs with those names, or one CSV / Parquet table (told apart by its columns). Columns: PA, Schedule, Year, RateE
+    ($/kWh); PA, Schedule, Year, RateG ($/therm); PA, TargetSector, Schedule; PA, GasSector, Schedule (CET's GasRateSchedule accepted). An `ACC` column
+    (the ACC year) says which ACC a row is for; without one, CET's `Version` column is read as CET's avoided-cost version (the 2026 ACC's rates are
+    Version 2028), and a table with neither is for the run's ACC (ACC left blank here, filled in by the run). Returns ({table: frame}, notes)."""
+    from .pipeline.rate_schedules import RATE_CET_VERSION
+    p = Path(path)
+    if not p.exists():
+        raise OverrideError(f"file not found: {p}")
+    raw: dict[str, pd.DataFrame] = {}
+    notes: list[str] = []
+    suffix = p.suffix.lower()
+    if suffix in (".xlsx", ".xlsm"):
+        for sheet, df in pd.read_excel(p, sheet_name=None).items():
+            key = _rate_table_name(sheet) or _rate_table_kind(df)
+            if key:
+                raw[key] = df
+            else:
+                notes.append(f"retail rates: sheet {sheet!r} is not a rate table and was not read")
+    elif suffix == ".zip":
+        import zipfile
+        with zipfile.ZipFile(p) as z:
+            for name in z.namelist():
+                if name.endswith("/") or "__MACOSX" in name or Path(name).name.startswith("."):
+                    continue
+                if not name.lower().endswith((".csv", ".parquet")):
+                    continue
+                with z.open(name) as f:
+                    df = pd.read_parquet(f) if name.lower().endswith(".parquet") else pd.read_csv(f, encoding="utf-8-sig", low_memory=False)
+                key = _rate_table_name(name) or _rate_table_kind(df)
+                if key:
+                    raw[key] = df
+                else:
+                    notes.append(f"retail rates: {name} is not a rate table and was not read")
+    else:
+        df = _read_table(p)
+        key = _rate_table_kind(df)
+        if not key:
+            raise OverrideError("retail rates: the table has none of RateE, RateG, TargetSector or GasSector, so it is not a rate table")
+        raw[key] = df
+    if not raw:
+        raise OverrideError("retail rates: no rate table found (expected ElectricRates, GasRates, ElectricMapping or GasMapping)")
+    out: dict[str, pd.DataFrame] = {}
+    for key, df in raw.items():
+        cols, names = RATE_TABLES[key]
+        what = f"retail rates ({names[0]})"
+        df = df.rename(columns={c: str(c).strip() for c in df.columns})
+        if key == "gas_mapping":
+            df = _match_case(df, ["GasRateSchedule"])
+            if "Schedule" not in {str(c) for c in df.columns} and "GasRateSchedule" in df.columns:
+                df = df.rename(columns={"GasRateSchedule": "Schedule"})
+        df = _require_columns(df, cols, what)
+        df = _match_case(df, ["ACC", "Version"])
+        df = df[df["PA"].notna() & (df["PA"].astype(str).str.strip() != "")].copy()
+        df["PA"] = df["PA"].astype(str).str.strip()
+        for c in cols:
+            if c not in ("PA", "Year", "RateE", "RateG"):
+                df[c] = df[c].astype(str).str.strip()
+        if "ACC" in df.columns:
+            acc = pd.to_numeric(df["ACC"], errors="coerce")
+            if acc.isna().any():
+                raise OverrideError(f"{what}: ACC must be an ACC year (e.g. 2026) on every row, or the column left out")
+            df["ACC"] = acc.astype(int)
+        elif "Version" in df.columns:
+            ver = pd.to_numeric(df["Version"], errors="coerce")
+            df["ACC"] = ver.map(RATE_CET_VERSION)
+            dropped = df["ACC"].isna()
+            if dropped.any():
+                notes.append(f"{what}: {int(dropped.sum()):,} row(s) of CET versions that hold no ACC's rates "
+                             f"({sorted(set(ver[dropped].dropna().astype(int)))}) were not read")
+            df = df[~dropped].copy()
+            df["ACC"] = df["ACC"].astype(int)
+            notes.append(f"{what}: CET's Version column read as avoided-cost versions (the 2026 ACC's rates are Version 2028)")
+        else:
+            df["ACC"] = pd.NA
+        if "Year" in cols:
+            year = pd.to_numeric(df["Year"], errors="coerce")
+            if year.isna().any() and "Version" in df.columns:   # CET's own export has a few rows with no year; its reader drops them too
+                notes.append(f"{what}: {int(year.isna().sum()):,} row(s) with no Year were not read")
+                df, year = df[year.notna()].copy(), year[year.notna()]
+            if year.isna().any():
+                raise OverrideError(f"{what}: Year must be a calendar year on every row")
+            df["Year"] = year.astype(int)
+            rate = cols[-1]
+            val = pd.to_numeric(df[rate], errors="coerce")
+            if val.isna().any():
+                raise OverrideError(f"{what}: {rate} is blank or not a number on {int(val.isna().sum())} row(s)")
+            if (val < 0).any():
+                raise OverrideError(f"{what}: {rate} is negative on {int((val < 0).sum())} row(s)")
+            df[rate] = val.astype(float)
+        keys = ["ACC", "PA"] + [c for c in cols if c not in ("PA", "RateE", "RateG") and not (key.endswith("mapping") and c == "Schedule")]
+        dup = df.astype({"ACC": str}).duplicated(keys)
+        if dup.any():
+            raise OverrideError(f"{what}: {', '.join(keys)} repeated: {df.loc[dup, keys].astype(str).values.tolist()[:5]}")
+        if df.empty:
+            raise OverrideError(f"{what}: no rows")
+        out[key] = df[["ACC"] + cols].reset_index(drop=True)
+    for fuel, m, r in (("electric", "electric_mapping", "electric_rates"), ("gas", "gas_mapping", "gas_rates")):
+        if m in out and r in out:
+            up = lambda t: (t[0], t[1], str(t[2]).upper())  # noqa: E731 -- schedules match ignoring case, as in CET
+            have = {up(t) for t in map(tuple, out[r].astype({"ACC": str})[["ACC", "PA", "Schedule"]].values)}
+            missing = sorted({t for t in map(tuple, out[m].astype({"ACC": str})[["ACC", "PA", "Schedule"]].values) if up(t) not in have})
+            if missing:
+                notes.append(f"retail rates: the {fuel} mapping names {len(missing)} schedule(s) with no {fuel} rates in the file, e.g. {missing[:3]}: "
+                             "those sectors get no bill impact")
+    return out, notes
+
+
+def fill_rate_acc(tables: dict[str, pd.DataFrame] | None, acc_year: int) -> dict[str, pd.DataFrame] | None:
+    """The supplied rate tables with a blank ACC filled in as the run's ACC year."""
+    if not tables:
+        return tables
+    out = {}
+    for k, df in tables.items():
+        df = df.copy()
+        df["ACC"] = df["ACC"].fillna(int(acc_year)).astype(int)
+        out[k] = df
+    return out

@@ -8,6 +8,7 @@ into an editable file.
   run-parameters  CSV: one row per PA with the built-in run parameters of the chosen ACC version (discount rates, base year, gas CO2)   (overrides.load_run_parameters)
   sw-factors      CSV: the built-in statewide allocation factor table, to edit                                                   (overrides.load_sw_factors)
   programs        CSV: the built-in program metadata (CEDARS Programs list), to edit                                             (programs.load_programs)
+  rates           XLSX: the ACC version's built-in retail rates, four sheets (ElectricRates, GasRates, ElectricMapping, GasMapping), to edit   (overrides.load_rates)
   workbook        XLSX: a job workbook -- Instructions, Measure, ProgramCost, RunParameters, SWAllocation, Programs, GasProfilesMonthly, ElectricProfiles8760   (workbook.extract)
   measure         the CET Measure.csv header (pipe-delimited)
   programcost     the CET ProgramCost.csv header (pipe-delimited)
@@ -30,7 +31,7 @@ import pandas as pd
 
 from . import overrides, paths, versions
 
-KINDS = ("workbook", "profiles-8760", "profiles-gas", "acc-electric", "acc-gas", "run-parameters", "sw-factors", "programs", "measure", "programcost")
+KINDS = ("workbook", "profiles-8760", "profiles-gas", "acc-electric", "acc-gas", "run-parameters", "sw-factors", "programs", "rates", "measure", "programcost")
 DOCS_DIR = Path(__file__).resolve().parent / "docs"
 
 # CET's 74 Measure.csv columns in CET's order, under ReCET's names: seven E3-calculator names are renamed (recet.fieldnames), the legacy names still accepted.
@@ -344,6 +345,8 @@ def write_template(kind: str, out_path: str | Path, acc_key: str = "2026", cost_
         df = sw_factors_template()
     elif kind == "programs":
         df = programs_template()
+    elif kind == "rates":
+        return write_rates_template(out, acc_key)
     elif kind == "workbook":
         return write_workbook_template(out, acc_key, example=example, sheets=sheets)
     elif kind == "programcost":
@@ -364,6 +367,38 @@ def write_template(kind: str, out_path: str | Path, acc_key: str = "2026", cost_
     return out
 
 
+def rates_template(acc_key: str = "2026") -> dict[str, pd.DataFrame]:
+    """The built-in retail rates of an ACC version, as overrides.load_rates reads them: {sheet: frame} with an ACC column."""
+    from . import versions
+    from .pipeline import rate_schedules
+    acc = versions.BUILTIN.get(str(acc_key))
+    acc_year = int(acc.acc) if acc is not None else int(acc_key)
+    out = {}
+    for sheet, key, cols in (("ElectricRates", "electric_rates", ["PA", "Schedule", "Year", "RateE"]), ("GasRates", "gas_rates", ["PA", "Schedule", "Year", "RateG"]),
+                             ("ElectricMapping", "electric_mapping", ["PA", "TargetSector", "Schedule"]),
+                             ("GasMapping", "gas_mapping", ["PA", "GasSector", "GasRateSchedule"])):
+        t = rate_schedules._read(rate_schedules.TABLES[key])
+        t = t[t["Version"] == acc_year].rename(columns={"GasRateSchedule": "Schedule"} if key == "gas_mapping" else {})
+        cols = [c if c != "GasRateSchedule" else "Schedule" for c in cols]
+        t = t[cols].copy()
+        if "Year" in t:
+            t["Year"] = t["Year"].astype(int)
+        t.insert(0, "ACC", acc_year)
+        out[sheet] = t.sort_values([c for c in cols if c in ("PA", "Schedule", "Year", "TargetSector", "GasSector")]).reset_index(drop=True)
+    return out
+
+
+def write_rates_template(out: Path, acc_key: str = "2026") -> Path:
+    """The ACC version's built-in retail rates as a workbook of four sheets, to edit and supply as a run's rates (`--rates`)."""
+    out = Path(out)
+    if out.suffix.lower() not in (".xlsx", ".xlsm"):
+        out = out.with_suffix(".xlsx")
+    with pd.ExcelWriter(out) as xw:
+        for sheet, t in rates_template(acc_key).items():
+            t.to_excel(xw, sheet_name=sheet, index=False)
+    return out
+
+
 def write_all(out_dir: str | Path, acc_key: str = "2026", example: bool = False) -> list[Path]:
     """Every template (blank, or the examples) plus INPUT_FORMATS.md into out_dir."""
     d = Path(out_dir)
@@ -373,6 +408,7 @@ def write_all(out_dir: str | Path, acc_key: str = "2026", example: bool = False)
                write_template("run-parameters", d / f"{pre}_run_parameters.csv", acc_key, example=example),
                write_template("sw-factors", d / f"{pre}_sw_allocation_factors.csv"),
                write_template("programs", d / f"{pre}_programs.csv"),
+               write_template("rates", d / f"{pre}_retail_rates.xlsx", acc_key),
                write_template("profiles-8760", d / f"{pre}_electric_8760_profiles.csv", example=example),
                write_template("profiles-gas", d / f"{pre}_gas_monthly_profiles.csv", example=example),
                write_template("acc-electric", d / f"{pre}_acc_electric.csv", acc_key, example=example),

@@ -60,7 +60,8 @@ measures are priced with no program costs, and those program costs are left out 
    2022 ACCs are TRC only (C3.4); the 2021 and 2022 ACCs use the 2020 hourly calendar and the 2020 ACC the 2025 calendar (C4.2, C3.6). Years outside an ACC's range are priced with its nearest year; the preflight counts the measures affected.
 7. **SCG electric** has no ACC of its own. In each zone SCG is priced entirely by one utility: SCE where the ACC has SCE data for the zone, otherwise PG&E (on the
    built-in ACCs, PG&E in CZ 1, 2, 3A, 3B, 4, 5, 11, 12). Generation, T&D and emission rate always come from the same utility. CET's quarterly SCG table is not used.
-8. **Bill impacts / RIM** use CET's rate schedules chosen by (PA, `AC_Elec_Target_Sector`); the 2026 ACC uses the same rate tables as the 2024 ACC.
+8. **Bill impacts / RIM** use CET's rate schedules chosen by (PA, `AC_Elec_Target_Sector`); the 2026 ACC uses CET's Version 2028 rates, published with it. SCG's
+   electric bills use SCE's rates and SCE's gas bills SCG's. A run can be given its own rates (section 7b).
 9. **Market Effects** is one option: 5% on benefits (`NTGR + 0.05`) and on costs (CET's `MECost`) together. Checked against CET runs made with 0% and 5%
    (jobs 121842 / 121841, CALCULATIONS C13).
 
@@ -138,6 +139,12 @@ supplied row whose `PrgID` is in it replaces the row; any other row is added. On
 (matched on the `PrgID` as priced, so with **Allocate statewide programs** each IOU's share gets its own `<IOU>_SW_...` row), the summary gains one row per
 `ProgramSegment`, the preflight reports unknown programs, claims outside the program's years, closed programs and PA differences, and **Leave Exclude_From_CE programs out of the
 portfolio summary** uses the `Exclude_From_CE` flag. No priced value changes. Columns: [INPUT_FIELDS.md](INPUT_FIELDS.md) section 4.8.
+
+## 7b. Retail rates
+
+Optional. CET's four rate tables (electric and gas rates by schedule and year, and the mappings from target sector to schedule), as a workbook, a zip of CSVs or
+one table; the template (`recet template rates --acc 2026`) is the ACC's built-in rates. The supplied rows of an (ACC, utility) replace that table's built-in rows;
+everything else stays built in. CET's own exports are read as they are (their `Version` column says the ACC). Columns: [INPUT_FIELDS.md](INPUT_FIELDS.md) section 4.9.
 
 ## 8. The job as one Excel workbook
 

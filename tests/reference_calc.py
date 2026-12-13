@@ -72,17 +72,22 @@ def settings(pa: str, version: int) -> dict:
 
 
 def rate_series(kind: str, pa: str, version: int, sector: str) -> dict[int, float]:
+    """{year: rate} from CET's raw rate exports, `version` being CET's own number (the 2026 ACC's rates are Version 2028). Names match ignoring case, as
+    in CET's SQL; SCG electric is SCE's rates and SCE gas SCG's (the stand-ins), the measure's own mapping first."""
     d = paths.package_data("cet_tables")
+    of = {("SCG", "elec"): "SCE", ("SCE", "gas"): "SCG"}.get((pa, kind), pa)
     if kind == "elec":
         mp = pd.read_parquet(d / "rate_schedule_elec_mapping.parquet")
-        sched = mp[(mp.PA == pa) & (mp.Version == version) & (mp.TargetSector.astype(str).str.upper() == sector.upper())].Schedule.iloc[0]
+        hit = lambda p: mp[(mp.PA == p) & (mp.Version == version) & (mp.TargetSector.astype(str).str.upper() == sector.upper())].Schedule  # noqa: E731
+        sched = (hit(pa) if len(hit(pa)) else hit(of)).iloc[0]
         rt = pd.read_parquet(d / "rate_schedule_elec.parquet")
-        rt = rt[(rt.PA == pa) & (rt.Version == version) & (rt.Schedule == sched)].dropna(subset=["Year"])
+        rt = rt[(rt.PA == of) & (rt.Version == version) & (rt.Schedule.str.upper() == sched.upper())].dropna(subset=["Year"])
         return dict(zip(rt.Year.astype(int), rt.RateE))
     mp = pd.read_parquet(d / "rate_schedule_gas_mapping.parquet")
-    sched = mp[(mp.PA == pa) & (mp.Version == version) & (mp.GasSector == sector)].GasRateSchedule.iloc[0]
+    hit = lambda p: mp[(mp.PA == p) & (mp.Version == version) & (mp.GasSector.str.upper() == sector.upper())].GasRateSchedule  # noqa: E731
+    sched = (hit(pa) if len(hit(pa)) else hit(of)).iloc[0]
     rt = pd.read_parquet(d / "rate_schedule_gas.parquet")
-    rt = rt[(rt.PA == pa) & (rt.Version == version) & (rt.Schedule == sched)]
+    rt = rt[(rt.PA == of) & (rt.Version == version) & (rt.Schedule.str.upper() == sched.upper())]
     return dict(zip(rt.Year.astype(int), rt.RateG))
 
 

@@ -31,6 +31,7 @@
         "run_parameters": {"$ref": "#/$defs/input"},
         "sw_factors": {"$ref": "#/$defs/input"},
         "programs": {"$ref": "#/$defs/input"},
+        "rates": {"$ref": "#/$defs/input"},
         "acc_electric": {"$ref": "#/$defs/input"},
         "acc_gas": {"$ref": "#/$defs/input"},
         "cet_outputs": {"$ref": "#/$defs/input"},
