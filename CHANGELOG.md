@@ -3,6 +3,11 @@
 ReCET's releases, newest first. Each entry says what changed, why, and how it was checked; the version is `recet/__init__.py`'s `__version__`.
 Releases before 0.1.31 are not recorded here.
 
+- 0.1.116 (2026-12-13): the rates template (`recet template rates`, `templates.rates_template`) leaves out rate rows with a blank Year,
+  as pricing already does. The 2020 and 2021 ACCs' built-in electric rates (CET's export) have 24 such rows each (SCE and SCR), and the
+  template failed on them, so the CEDARS platform could not load those ACCs' rates. No pricing change. Checked by
+  tests/test_rates.py::test_rates_template_every_acc (every built-in ACC builds its template, no blank years).
+
 - 0.1.115 (2026-12-13, Jake): combined portfolio profiles by PA, a combined monthly gas profile, an always-split summary and a simpler ACC check,
   for the CEDARS platform's simpler New run. No measure-level value changes. (1) The combined 8,760 electric profile (`portfolio_8760`, C16.2) is now
   a choice, `none`, `kwh` or `costs` (`--portfolio-8760 [kwh|costs]`; `True` still means `kwh`): one row per year, hour of the year and PA over every

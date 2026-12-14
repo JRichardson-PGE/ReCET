@@ -128,3 +128,12 @@ def test_a_mapping_to_a_schedule_with_no_rates_is_noted(tmp_path):
 
 def test_the_job_spec_takes_a_rates_file():
     assert jobspec.FILE_INPUTS["rates"] == "rates_file"
+
+
+def test_rates_template_every_acc():
+    # CET's 2020/2021 ACC exports have rate rows with a blank Year; the template leaves them out, as pricing does.
+    from recet import versions
+    for acc in sorted({str(v.acc) for v in versions.BUILTIN.values()}):
+        book = templates.rates_template(acc)
+        for sheet in ("ElectricRates", "GasRates"):
+            assert len(book[sheet]) and book[sheet]["Year"].notna().all(), (acc, sheet)
