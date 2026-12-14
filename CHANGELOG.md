@@ -3,6 +3,17 @@
 ReCET's releases, newest first. Each entry says what changed, why, and how it was checked; the version is `recet/__init__.py`'s `__version__`.
 Releases before 0.1.31 are not recorded here.
 
+- 0.1.117 (2026-12-14, Jake): an ACC comparison (`compare_with`) compares the two runs part by part, so a large one no longer runs out of
+  memory. It read both runs' whole measure-level tables (every column) and joined them at once: a 250,000-record comparison was killed
+  for memory on an 8 GB worker after both of its runs had finished. `outputs.compare_tables` now reads only the columns it compares, in
+  parts of 200,000 measures (`iter_table`), and writes the per-measure comparison through a `TableWriter`. The two runs of one job have
+  the same measures in the same order, so their parts are compared row by row, and the comparison file is now in the measure-level file's
+  order (it was sorted by CEInputID); if the keys ever differ, each run's rows are bucketed by a hash of CEInputID on disk and matched
+  bucket by bucket. The log says which ("compared N measures (row by row)"). Values and the portfolio summary are unchanged. Checked by
+  tests/test_compare_tables.py (parquet, CSV and zipped CSV files, in the same order and shuffled with measures missing on either side,
+  against `compare_frames` on the whole tables) and the worker's comparison test; two 1,500,000-measure, 150-column tables compared in
+  1.8 GB at peak against 3.8 GB before (3,000,000 measures: 2.3 GB).
+
 - 0.1.116 (2026-12-13): the rates template (`recet template rates`, `templates.rates_template`) leaves out rate rows with a blank Year,
   as pricing already does. The 2020 and 2021 ACCs' built-in electric rates (CET's export) have 24 such rows each (SCE and SCR), and the
   template failed on them, so the CEDARS platform could not load those ACCs' rates. No pricing change. Checked by

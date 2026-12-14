@@ -313,4 +313,6 @@ def test_a_comparison_with_another_acc_runs_both_and_compares_them(job, tmp_path
         assert any((out / f"run_acc{acc}").glob("measure_level_*")) and (out / f"run_acc{acc}" / "preflight.json").exists()
     assert any(out.glob("comparison_acc2026_vs_acc2024*")) and any(out.glob("comparison_summary_acc2026_vs_acc2024*"))
     assert receipt["totals"] and receipt["acc"]["version"] == "2026" and receipt["settings"]["compare_with"] == "2024"
-    assert "ACC version 2024" in (out / worker.LOG_NAME).read_text(encoding="utf-8")
+    log = (out / worker.LOG_NAME).read_text(encoding="utf-8")
+    assert "ACC version 2024" in log
+    assert "(row by row)" in log            # the two runs' measures come in the same order, so they are compared part by part (compare_tables)
