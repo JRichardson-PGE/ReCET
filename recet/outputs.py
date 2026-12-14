@@ -21,6 +21,7 @@ The per-record checks (CEDARS filing checks, the ACC check) are not columns of t
 from __future__ import annotations
 
 import re
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -325,26 +326,189 @@ def _summary_row(g: pd.DataFrame, label: str, group: str, n: int, cset=None) -> 
     return row
 
 
-def compare_frames(a: pd.DataFrame, b: pd.DataFrame, label_a: str, label_b: str, key: str = "CEInputID") -> tuple[pd.DataFrame, pd.DataFrame]:
-    """(per-measure comparison, portfolio summary) of two runs of the same job. Columns: <col>_<label_a>, <col>_<label_b>, <col>_delta, <col>_pct."""
-    cols = [c for c in KEY_OUTPUTS if c in a and c in b]
-    j = a[[key, "PrgID", "MeasDescription", "IOU_AC_Territory", "ElecPricingStatus", "GasPricingStatus"] + cols].merge(
-        b[[key, "ElecPricingStatus", "GasPricingStatus"] + cols], on=key, suffixes=(f"_{label_a}", f"_{label_b}"), how="outer")
-    out = j[[key, "PrgID", "MeasDescription", "IOU_AC_Territory"]].copy()
+COMPARE_IDS = ["PrgID", "MeasDescription", "IOU_AC_Territory"]          # from the first run
+COMPARE_STATUS = ["ElecPricingStatus", "GasPricingStatus"]                 # from both
+COMPARE_CHUNK_ROWS = 200_000        # measures compared at once (compare_tables): about 0.3 GB with every KEY_OUTPUTS column
+
+
+def _compare_join(a: pd.DataFrame, b: pd.DataFrame, label_a: str, label_b: str, cols: list[str], key: str, aligned: bool) -> pd.DataFrame:
+    """The two runs' rows side by side: matched on `key` (an outer join), or row by row when `aligned` (both have the same keys in the same order)."""
+    sa, sb = f"_{label_a}", f"_{label_b}"
+    left, right = a[[key, *COMPARE_IDS, *COMPARE_STATUS, *cols]], b[[key, *COMPARE_STATUS, *cols]]
+    if not aligned:
+        return left.merge(right, on=key, suffixes=(sa, sb), how="outer")
+    both = [*COMPARE_STATUS, *cols]
+    left = left.reset_index(drop=True).rename(columns={c: c + sa for c in both})
+    right = right.drop(columns=key).reset_index(drop=True).rename(columns={c: c + sb for c in both})
+    return pd.concat([left, right], axis=1)
+
+
+def _compare_rows(j: pd.DataFrame, label_a: str, label_b: str, cols: list[str], key: str) -> pd.DataFrame:
+    out = {c: j[c] for c in (key, *COMPARE_IDS)}
     for c in cols:
         va, vb = j[f"{c}_{label_a}"], j[f"{c}_{label_b}"]
         out[f"{c}_{label_a}"], out[f"{c}_{label_b}"] = va, vb
         out[f"{c}_delta"] = vb - va
         out[f"{c}_pct"] = ((vb - va) / va.abs()).where(va != 0)
-    out[f"ElecPricingStatus_{label_a}"], out[f"ElecPricingStatus_{label_b}"] = j[f"ElecPricingStatus_{label_a}"], j[f"ElecPricingStatus_{label_b}"]
-    out[f"GasPricingStatus_{label_a}"], out[f"GasPricingStatus_{label_b}"] = j[f"GasPricingStatus_{label_a}"], j[f"GasPricingStatus_{label_b}"]
-    rows = []
+    for s in COMPARE_STATUS:
+        out[f"{s}_{label_a}"], out[f"{s}_{label_b}"] = j[f"{s}_{label_a}"], j[f"{s}_{label_b}"]
+    return pd.DataFrame(out)
+
+
+def _compare_summary(sums: dict[str, list[float]], label_a: str, label_b: str) -> pd.DataFrame:
+    rows = [{"metric": c, label_a: ta, label_b: tb, "delta": tb - ta, "pct": (tb - ta) / abs(ta) if ta else np.nan} for c, (ta, tb) in sums.items()]
+    return pd.DataFrame(rows, columns=["metric", label_a, label_b, "delta", "pct"])
+
+
+def _add_sums(sums: dict[str, list[float]], j: pd.DataFrame, label_a: str, label_b: str, cols: list[str]) -> None:
     for c in cols:
-        if c.endswith("Ratio"):
-            continue
-        ta, tb = float(j[f"{c}_{label_a}"].sum()), float(j[f"{c}_{label_b}"].sum())
-        rows.append({"metric": c, label_a: ta, label_b: tb, "delta": tb - ta, "pct": (tb - ta) / abs(ta) if ta else np.nan})
-    return out, pd.DataFrame(rows)
+        if not c.endswith("Ratio"):
+            s = sums.setdefault(c, [0.0, 0.0])
+            s[0] += float(j[f"{c}_{label_a}"].sum())
+            s[1] += float(j[f"{c}_{label_b}"].sum())
+
+
+def compare_frames(a: pd.DataFrame, b: pd.DataFrame, label_a: str, label_b: str, key: str = "CEInputID") -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(per-measure comparison, portfolio summary) of two runs of the same job held in memory. Columns: <col>_<label_a>, <col>_<label_b>, <col>_delta,
+    <col>_pct. A comparison of two run folders' files goes part by part instead (compare_tables)."""
+    cols = [c for c in KEY_OUTPUTS if c in a and c in b]
+    j = _compare_join(a, b, label_a, label_b, cols, key, aligned=False)
+    sums: dict[str, list[float]] = {}
+    _add_sums(sums, j, label_a, label_b, cols)
+    return _compare_rows(j, label_a, label_b, cols, key), _compare_summary(sums, label_a, label_b)
+
+
+def table_columns(path: Path) -> list[str]:
+    """The column names of a table written by write_table / TableWriter, read without its rows."""
+    path = Path(path)
+    if path.suffix == ".parquet":
+        import pyarrow.parquet as pq
+        return list(pq.read_schema(path).names)
+    if path.suffix == ".xlsx":
+        return list(pd.read_excel(path, nrows=0).columns)
+    with _csv_stream(path) as f:
+        return list(pd.read_csv(f, nrows=0, encoding="utf-8-sig").columns)
+
+
+def table_rows(path: Path) -> int:
+    """How many rows a table written by write_table / TableWriter has (a parquet file's from its footer; a CSV is read through, one column)."""
+    path = Path(path)
+    if path.suffix == ".parquet":
+        import pyarrow.parquet as pq
+        return pq.ParquetFile(path).metadata.num_rows
+    first = table_columns(path)[:1]
+    return sum(len(c) for c in iter_table(path, first, text=tuple(first)))
+
+
+@contextmanager
+def _csv_stream(path: Path):
+    """A binary stream of a CSV table: the file, or for csv.zip the one CSV inside."""
+    if path.suffix == ".zip":
+        import zipfile
+        with zipfile.ZipFile(path) as z:
+            name = next(n for n in z.namelist() if n.lower().endswith(".csv"))
+            with z.open(name) as f:
+                yield f
+    else:
+        with open(path, "rb") as f:
+            yield f
+
+
+def iter_table(path: Path, columns: list[str], chunk_rows: int = COMPARE_CHUNK_ROWS, text: tuple[str, ...] = ()):
+    """`columns` of a table written by write_table / TableWriter, in parts of exactly `chunk_rows` rows (the last part fewer), holding about one part in
+    memory: a parquet file by its row batches, a CSV (or csv.zip) by pyarrow's streaming reader, with `text` columns read as text and the rest as numbers
+    (a reader that guessed each block's types could change a column's type between blocks)."""
+    import pyarrow as pa
+    path = Path(path)
+    if path.suffix == ".xlsx":                                     # Excel output is at most excel_max_rows rows: read whole
+        df = pd.read_excel(path, usecols=columns)[columns]
+        for i in range(0, max(len(df), 1), chunk_rows):
+            yield df.iloc[i:i + chunk_rows].reset_index(drop=True)
+        return
+
+    def rechunk(batches):
+        buf, rows = [], 0
+        for b in batches:
+            if b.num_rows:
+                buf.append(pa.Table.from_batches([b]) if isinstance(b, pa.RecordBatch) else b)
+                rows += b.num_rows
+            while rows >= chunk_rows:
+                t = pa.concat_tables(buf)
+                yield t.slice(0, chunk_rows).to_pandas()
+                rest = t.slice(chunk_rows)
+                buf, rows = ([rest] if rest.num_rows else []), rest.num_rows
+        if buf:
+            yield pa.concat_tables(buf).to_pandas()
+
+    if path.suffix == ".parquet":
+        import pyarrow.parquet as pq
+        yield from rechunk(pq.ParquetFile(path).iter_batches(batch_size=min(chunk_rows, 65_536), columns=columns))
+        return
+    import pyarrow.csv as pacsv
+    types = {c: (pa.string() if c in text else pa.float64()) for c in columns}
+    with _csv_stream(path) as f:
+        reader = pacsv.open_csv(f, read_options=pacsv.ReadOptions(block_size=8 << 20),
+                                convert_options=pacsv.ConvertOptions(include_columns=columns, column_types=types, strings_can_be_null=True))
+        yield from rechunk(pa.Table.from_batches([b]) for b in reader)
+
+
+def compare_tables(path_a: Path, path_b: Path, label_a: str, label_b: str, writer: TableWriter, key: str = "CEInputID",
+                   chunk_rows: int = COMPARE_CHUNK_ROWS, work_dir: Path | None = None) -> pd.DataFrame:
+    """compare_frames for two runs' measure-level files, part by part, so a comparison of any size holds about two parts of `chunk_rows` measures and
+    only the columns it compares (a 250,000-record comparison read both 344-column tables whole and ran out of memory on an 8 GB worker; Jake,
+    2026-12-14). The per-measure rows go to `writer` (closed by the caller); returns the portfolio summary.
+
+    Two runs of one job have the same measures in the same order, so their parts are compared row by row, in the measure-level file's order. If the
+    keys differ anywhere (checked first, reading only the key column), each run's rows are sorted into buckets by a hash of the key in `work_dir` and
+    each bucket is matched on the key as compare_frames does; the rows are then in bucket order."""
+    ca, cb = set(table_columns(path_a)), set(table_columns(path_b))
+    cols = [c for c in KEY_OUTPUTS if c in ca and c in cb]
+    text = (key, *COMPARE_IDS, *COMPARE_STATUS)
+    need_a, need_b = [key, *COMPARE_IDS, *COMPARE_STATUS, *cols], [key, *COMPARE_STATUS, *cols]
+    sums: dict[str, list[float]] = {}
+
+    def keys_aligned() -> bool:
+        from itertools import zip_longest
+        for ka, kb in zip_longest(iter_table(path_a, [key], chunk_rows, text), iter_table(path_b, [key], chunk_rows, text)):
+            if ka is None or kb is None or not ka[key].reset_index(drop=True).equals(kb[key].reset_index(drop=True)):
+                return False
+        return True
+
+    if keys_aligned():
+        for pa_, pb_ in zip(iter_table(path_a, need_a, chunk_rows, text), iter_table(path_b, need_b, chunk_rows, text)):
+            j = _compare_join(pa_, pb_, label_a, label_b, cols, key, aligned=True)
+            _add_sums(sums, j, label_a, label_b, cols)
+            writer.write(_compare_rows(j, label_a, label_b, cols, key))
+        summ = _compare_summary(sums, label_a, label_b)
+        summ.attrs["matched"] = "row by row"
+        return summ
+
+    import shutil
+    import tempfile
+    tmp = Path(tempfile.mkdtemp(prefix="compare_", dir=work_dir))
+    try:
+        n = max(table_rows(path_a), table_rows(path_b))
+        buckets = max(1, -(-n // chunk_rows))
+        for side, path, need in (("a", path_a, need_a), ("b", path_b, need_b)):
+            for i, part in enumerate(iter_table(path, need, chunk_rows, text)):
+                h = pd.util.hash_array(part[key].astype(str).to_numpy()) % buckets
+                for k in np.unique(h):
+                    part[h == k].to_parquet(tmp / f"{side}{k:05d}_{i:05d}.parquet", index=False)
+        for k in range(buckets):
+            frames = []
+            for side, need in (("a", need_a), ("b", need_b)):
+                files = sorted(tmp.glob(f"{side}{k:05d}_*.parquet"))
+                frames.append(pd.concat([pd.read_parquet(f) for f in files], ignore_index=True) if files else pd.DataFrame(columns=need))
+            if not len(frames[0]) and not len(frames[1]):
+                continue
+            j = _compare_join(frames[0], frames[1], label_a, label_b, cols, key, aligned=False)
+            _add_sums(sums, j, label_a, label_b, cols)
+            writer.write(_compare_rows(j, label_a, label_b, cols, key))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    summ = _compare_summary(sums, label_a, label_b)
+    summ.attrs["matched"] = f"on {key}"
+    return summ
 
 
 CET_COMPARED = ("TotalSystemBenefit", "ElecBen", "GasBen", "WaterEnergyBen", "WaterEnergyBen_SB", "WaterEnergyBen_SH", "WaterEnergyBenGross", "OtherBen",

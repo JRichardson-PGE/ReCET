@@ -738,7 +738,7 @@ def run_compare(cfg: RunConfig, log: Log = print) -> RunResult:
         raise ValueError(f"the {cet_job.label(cfg.engine)} cannot compare two ACCs in one run: run each ACC and compare the two runs")
     folder = Path(cfg.out_dir) / (cfg.run_name.strip() or datetime.now().strftime("compare_%Y%m%d_%H%M%S"))
     folder.mkdir(parents=True, exist_ok=True)
-    frames, results = {}, {}
+    sources, results = {}, {}
     for key, is_primary in ((cfg.acc_version, True), (cfg.compare_with, False)):
         sub = RunConfig.from_dict({**asdict(cfg), "compare_with": None, "out_dir": str(folder), "run_name": f"run",
                                    **({} if is_primary else {"acc_version": key, "acc_electric_file": None, "acc_gas_file": None, "cet_outputs": None})})
@@ -754,17 +754,21 @@ def run_compare(cfg: RunConfig, log: Log = print) -> RunResult:
         if proc.wait() != 0:
             raise RuntimeError(f"run for ACC version {key} failed (exit code {proc.returncode})")
         run_dir = folder / f"run_acc{key}"
-        frames[key] = outputs.read_table(outputs.results_source(run_dir))
+        sources[key] = outputs.results_source(run_dir)
         results[key] = run_dir
     a, b = cfg.acc_version, cfg.compare_with
     progress.report("comparing")
-    used = run_format(cfg, max(len(f) for f in frames.values()), log)             # the two runs decided the same way for their own files
+    rows = max(outputs.table_rows(s) for s in sources.values())
+    used = run_format(cfg, rows, log)             # the two runs decided the same way for their own files
     if used != cfg.output_format:
         cfg = RunConfig.from_dict({**asdict(cfg), "output_format": used})
     res = RunResult(run_dir=folder)
     excel = excel_limit(cfg, res, log)
-    per, summ = outputs.compare_frames(frames[a], frames[b], f"acc{a}", f"acc{b}")
-    res.files["comparison_measures"] = outputs.write_table(per, folder / f"comparison_acc{a}_vs_acc{b}", cfg.output_format, excel)
+    t0 = time.time()
+    writer = outputs.TableWriter(folder / f"comparison_acc{a}_vs_acc{b}", cfg.output_format, rows, cfg.parquet_row_group, excel=excel)
+    summ = outputs.compare_tables(sources[a], sources[b], f"acc{a}", f"acc{b}", writer, work_dir=folder)   # part by part: any size fits in memory
+    res.files["comparison_measures"] = writer.close()
+    log(f"compared {rows:,} measures ({summ.attrs.get('matched')}) in {time.time() - t0:.0f}s")
     res.files["comparison_summary"] = outputs.write_table(summ, folder / f"comparison_summary_acc{a}_vs_acc{b}", cfg.output_format, excel)
     for key, d in results.items():
         res.files[f"run_acc{key}"] = d
