@@ -207,7 +207,8 @@ Version 2026. The **retail rates** are the exception: CEDARS published CET Versi
 rates and both sector mappings), so the 2026 ACC's bill impacts (C9) read the Version 2028 rate rows, and the rate tables' Version 2027 rows are not read. The discount rates, base year and
 `CO2Gas` (the RunParameters table) are the **run parameters**; a supplied run-parameters file replaces them for the PAs it lists. A built-in ACC uses its own tables, and a new
 ACC label borrows the tables of the ACC version you name (default: the newest built-in). The primary rate is `DiscountRateAnnual` (PG&E 7.66%, SCE 7.65%, SCG 7.38%,
-SDG&E 7.36%, the same in every built-in ACC); the societal rate `DiscountRateAnnual_SCT` is 5.03% for every utility. `BaseYear`: 2020 (2020 ACC), 2021 (2021 ACC), 2022 (2022 ACC),
+SDG&E 7.36%, the same in every built-in ACC); the societal rate `DiscountRateAnnual_SCT` is 5.06% for every utility on the 2024 and 2026 ACCs, the rate the ACC models themselves use (3% real with 2% inflation;
+`discount_settings.ACC_SCT_DISCOUNT_RATE_ANNUAL`, since 0.1.118). CET's RunParameters carry 5.03%, which ReCET does not copy (C17, difference 15); the 2020-2022 ACCs are TRC only. `BaseYear`: 2020 (2020 ACC), 2021 (2021 ACC), 2022 (2022 ACC),
 2024 (2024 and 2026 ACCs). SCG sells no electricity and SCE no gas, so an SCG measure's electric bill is priced on SCE's electric rates and an SCE measure's gas
 bill on SCG's gas rates, on every ACC (`cet_tables/rate_stand_ins.csv`; C9). CET instead copies the rows (its SCG electric rows equal SCE's, its SCE gas rows SCG's)
 and has no copies for the 2022 ACC and earlier, so before 0.1.114 those bills were blank on those versions.
@@ -457,7 +458,7 @@ CET's nominal (undiscounted) participant columns, and the rest of its participan
 ```text
 IncentiveToOthers = Q * UnitIncentiveToOthers      DILaborCost = Q * UnitDirectInstallLab      DIMaterialCost = Q * UnitDirectInstallMat      EndUserRebate = Rebates
 GrossMeasureCost  = GrossMeasCost                  ExcessIncentives = pos( IncentsDI - GrossMeasCost )
-MarkEffectPlusExcessInc        = MEC * (GrossMeasCost + ExcessIncentivesPV)            (CET adds the PV excess incentives to the nominal cost; copied, it matches CET)
+MarkEffectPlusExcessInc        = MEC * (GrossMeasCost + ExcessIncentives)              (nominal throughout; CET adds the PV excess incentives to the nominal cost, C17 difference 16)
 GrossParticipantCost           = GrossMeasCost - (IncentsDI + Rebates)
 GrossParticipantCostAdjusted   = GrossParticipantCost + ExcessIncentives + MarkEffectPlusExcessInc
 GrossParticipantCostAdjustedPV = GrossParticipantCostPV + ExcessIncentivesPV + MarkEffectPlusExcessIncPV
@@ -487,18 +488,19 @@ A run can be given its own rates (`rates_file`, INPUT_FIELDS 4.9): the supplied 
 `run_settings.json` and the worker's `receipt.json` record, per ACC and table, which utilities' rows were supplied (`rates`). The CEDARS platform passes each
 utility's published rate set this way.
 
-With `yr1 = Y0 - BaseYear` (RunParameters `BaseYear` of the ACC version, C3.3: 2020, 2021, 2022, or 2024 for the 2024 and 2026 ACCs), `E = EUL`, `R = RUL`, `full = floor(E)`, `rem = E - full`, `n = full + 1 if rem > 1e-9 else full`:
+With `E = EUL`, `R = RUL`, `full = floor(E)`, `rem = E - full`, `n = full + 1 if rem > 1e-9 else full`:
 
 ```text
 floor_rul = floor(R) if R > 0 else full                                     boundary share of the 1st baseline:  b = R - floor(R) if R > 0 else 1
 
 PV(s1, s2, rates) =   SUM over k = 0 ... min(floor_rul, n) - 1 of        s1 * rate(Y0 + k) / Raf ^ k
-                    + SUM over k = floor_rul ... n - 1 of                 wt * v(k) * rate(Y0 + k) / Raf ^ (k + yr1)
+                    + SUM over k = floor_rul ... n - 1 of                 wt * v(k) * rate(Y0 + k) / Raf ^ k
       where  wt = rem if k = n-1 and rem > 1e-9, else 1          v(k) = b * s1 + (1 - b) * s2  if k = floor_rul,   else s2
 ```
 
-The second sum's exponent `k + yr1` (years since `BaseYear`, not since the claim) reproduces what CalcCE's SQL does for the boundary year and every 2nd-baseline year; it was confirmed against real CET output
-to the cent, so it is kept rather than "corrected".
+Every billed year is discounted by `Raf ^ k`, years since the claim year (since 0.1.118). CalcCE's SQL discounts the boundary year and every 2nd-baseline year by
+`Raf ^ (k + yr1)` instead, `yr1 = Y0 - BaseYear` (years since the run parameters' `BaseYear`, not since the claim), so one measure's stream is valued at two dates; the CET
+replicas (C20) keep that, ReCET does not (C17, difference 14).
 
 ```text
 elec PV = PV( fe * AC_Net_kWh_1st_Baseline, fe * AC_Net_kWh_2nd_Baseline, RateE )        gas PV = PV( ft * AC_Net_Therms_1st_Baseline, ft * AC_Net_Therms_2nd_Baseline, RateG )
@@ -522,7 +524,7 @@ FirstYearBillReducElec, FirstYearBillIncrElec = the split above of FY( fe * AC_N
 FirstYearBillReducElecGross ... FirstYearBillIncrGasGross = the same on C10's gross streams (NTG = 1, MEB = 0)
 ```
 
-A boundary year at `k = 0` (an RUL under one year) is discounted by `Raf ^ yr1` in the lifecycle sum; the first-year value is not discounted, so it is not.
+A boundary year at `k = 0` (an RUL under one year) is not discounted in the lifecycle sum either, so its first-year value equals its lifecycle term.
 
 ---------------------------------------------------------------------------------------------------------------------------------
 
@@ -929,6 +931,14 @@ repository, which runs each year on the 2024 ACC with its claim year as First Ye
    utility's price zone and each year, times the measure's shifted 8,760, summed per quarter and counted like CO2. CET reads one flat annual rate per (PA, sector,
    end use, zone) from its Emissions table, which has rows only for the legacy TOU and DEER profiles (and three duplicate rows for 17 PG&E TOU end uses), so it
    reports 0 NOx and PM10 for every other profile. An ACC file extracted without the hourly columns is priced CET's way.
+14. **Every billed year is discounted from the claim year** (0.1.118; C9): the bill impacts discount year `k` of the measure's life by `Raf ^ k`. CET discounts the boundary
+   year and every 2nd-baseline year by `Raf ^ (k + yr1)`, `yr1` = claim year - the run parameters' `BaseYear` (4 for a 2028 claim on the 2024 or 2026 ACC), so those years are
+   valued from a different date than the 1st-baseline years. Measures with `RUL_Yrs` > 0, or with a claim year after `BaseYear`, get larger lifecycle bill impacts than CET's.
+15. **The societal discount rate is the ACC model's, 5.06% nominal** (0.1.118; C3.3), on the 2024 and 2026 ACCs: 3% real with 2% inflation, as in both ACC models' inputs
+   (the 2024 model's change log: "Updated SCT discount rate to be 5.06% nominal (equivalent to 3% real)"). CET's RunParameters carry 5.03%. Every `_SB` / `_SH` value and
+   the `_SCT` participant and program costs change slightly. A supplied run-parameters file still sets its own rate.
+16. **`MarkEffectPlusExcessInc` is nominal** (0.1.118; C8): `MEC * (GrossMeasCost + ExcessIncentives)`. CET adds the discounted excess incentives to the nominal measure
+   cost; the two differ only when a measure has excess incentives and market effects.
 
 **Limitations.**
 
@@ -939,7 +949,7 @@ repository, which runs each year on the 2024 ACC with its claim year as First Ye
   instead pair SCE generation with PG&E T&D in zones 4, 5 and 13, so ReCET differs from them there. CET's quarterly SCG table is not used.
 * Not validated against CET, because the real runs contain none: **`WaterEnergyCost`** and second-baseline water, the **2020, 2021 and 2022 ACCs** (no hourly run has been compared with a CET run on them),
   statewide allocation of program costs, the Participant Cost Test (CET has none), already-scaled and load-shifting profiles (C4.5) and ACC versions per measure (C3.5).
-  Market effects at 5% match CET jobs 121842 / 121841 on participant costs and bill impacts.
+  Market effects at 5% matched CET jobs 121842 / 121841 on participant costs and bill impacts before differences 14 and 16.
   These paths are covered by the hand-computed tests in `tests`.
 * **The 2026 ACC** was checked against CEDARS' production CET (Avoided Cost Version 2028) after CEDARS corrected its 2028 tables in December 2026, with jobs
   covering every series of its electric table and every gas profile: electric benefits agree with CEDARS' quarterly table (nearly all to 1e-6 per kWh, the rest to 1e-4), and ReCET's pricing
@@ -958,7 +968,7 @@ repository, which runs each year on the 2024 ACC with its claim year as First Ye
 
 One measure, priced against constant (flat) avoided costs and a flat profile so that every step can be checked with a calculator. The job is exactly the one in `tests/test_docs.py`, which re-runs it and checks the numbers below.
 
-**Inputs.** A PG&E residential measure, climate zone 13, claimed in **2028Q3**, First Year 2028, 2026-ACC run parameters (`DiscountRateQtr` = 0.01915, `DiscountRateAnnual` = 0.0766, societal 0.012575 / 0.0503).
+**Inputs.** A PG&E residential measure, climate zone 13, claimed in **2028Q3**, First Year 2028, 2026-ACC run parameters (`DiscountRateQtr` = 0.01915, `DiscountRateAnnual` = 0.0766, societal 0.01265 / 0.0506).
 
 | `Measure.csv` field | Value | `Measure.csv` field | Value |
 |---|---|---|---|
@@ -999,8 +1009,8 @@ Sums: `V_elec` = 5,841.50, `V_gas` = 3,454.03, `V_water` = 30.67. (Row 0: 34,200
 
 **C6 / C7 / C8 / C9.** Not a fuel-substitution measure, so `ElecBen` = `V_elec`, `GasBen` = `V_gas`, all supply costs 0; `Wt1 > 0` so `WaterEnergyBen` = `V_water`. `OtherBen` = 100 x (0.8) x (0 + 0 + 2) = 160; `OtherCost` = 100 x 0.8 x 1 = 80; `TaxCredits` = 100 x 0.8 x 5 = 400.
 Qm = (2028 - 2028) x 4 + 2 = 2, `PVF` = 1.01915^2 = 1.038667. `IncentsDI` = 100 x 40 = 4,000, `Rebates` = 2,000, so `RebatesandIncentsPV` = 6,000 / 1.038667 = 5,776.64. `GrossMeasCostPV` = 100 x 200 / 1.038667 = 19,255.4;
-excess = pos(4,000 / 1.038667 - 19,255.4) = 0; `GrossParticipantCostPV` = 19,255.4 - 5,776.64 = 13,478.82; `NetParticipantCostPV` = 0.9 x 13,478.82 = 12,130.94. Bill impact (C9): yr1 = 4, floor_rul = 2, boundary share 1, three billed years;
-`RateE` = 0.389630494 / 0.401319409 / 0.413358991 $/kWh for 2028 / 2029 / 2030, so `LifecycleBillReducElec` = 34,200 x 0.389630494 + 34,200 x 0.401319409 / 1.0766 + 0.4 x 34,200 x 0.413358991 / 1.0766^6 = 13,325.36 + 12,748.58 + 3,631.51 = 29,705.46.
+excess = pos(4,000 / 1.038667 - 19,255.4) = 0; `GrossParticipantCostPV` = 19,255.4 - 5,776.64 = 13,478.82; `NetParticipantCostPV` = 0.9 x 13,478.82 = 12,130.94. Bill impact (C9): floor_rul = 2, boundary share 1, three billed years;
+`RateE` = 0.389630494 / 0.401319409 / 0.413358991 $/kWh for 2028 / 2029 / 2030, so `LifecycleBillReducElec` = 34,200 x 0.389630494 + 34,200 x 0.401319409 / 1.0766 + 0.4 x 34,200 x 0.413358991 / 1.0766^2 = 13,325.36 + 12,748.58 + 4,878.71 = 30,952.65.
 
 **C11 / C12.** One measure, so its share is 1: `WeightedBenefits` = 1, `WeightedProgramCost` = 2,000 + 1,000 = 3,000; `SumCostsNPV` = 2,000 + 1,000 / 1.0766 = 2,928.85.
 `TotalSystemBenefit` = (5,841.50 + 3,454.03 + 30.67 + 160) - (0 + 0 + 0 + 80) = 9,406.19. `PACCostNoAdmin` = 5,776.64 + 80 = 5,856.64; `PACCost` = 2,928.85 + 5,856.64 = 8,785.49.
@@ -1017,25 +1027,25 @@ excess = pos(4,000 / 1.038667 - 19,255.4) = 0; `GrossParticipantCostPV` = 19,255
 | `OtherBen` | 160.00 | `PACCost` | 8,785.49 |
 | `OtherCost` | 80.00 | `TRCCostNoAdmin` | 17,987.57 |
 | `TaxCredits` | 400.00 | `TRCCost` | 20,916.42 |
-| `RebatesandIncentsPV` | 5,776.64 | `RIMCost` | 49,647.00 |
-| `GrossParticipantCostPV` | 13,478.82 | `SCBCost` | 21,172.997 |
-| `NetParticipantCostPV` | 12,130.94 | `SCHCost` | 21,172.997 |
-| `LifecycleBillReducElec` | 29,705.46 | `TRCRatio` | 0.4727 |
-| `LifecycleBillReducGas` | 11,156.06 | `PACRatio` | 1.0798 |
-| `ElecBen_SB` | 6,688.34 | `RIMRatio` | 0.1911 |
-| `ElecBen_SH` | 7,296.37 | `SCBRatio` | 0.5289 |
-| `GasBen_SB` | 4,314.29 | `SCHRatio` | 0.5917 |
-| `GasBen_SH` | 5,033.34 | `FirstYearNetElecCO2` | 6.84 |
-| `WaterEnergyBen_SB` | 35.57 | `LifecycleNetElecCO2` | 16.438 |
-| `WaterEnergyBen_SH` | 39.22 | `FirstYearNetGasCO2` | 8.6022 |
+| `RebatesandIncentsPV` | 5,776.64 | `RIMCost` | 51,362.59 |
+| `GrossParticipantCostPV` | 13,478.82 | `SCBCost` | 21,170.038 |
+| `NetParticipantCostPV` | 12,130.94 | `SCHCost` | 21,170.038 |
+| `LifecycleBillReducElec` | 30,952.65 | `TRCRatio` | 0.4727 |
+| `LifecycleBillReducGas` | 11,624.45 | `PACRatio` | 1.0798 |
+| `ElecBen_SB` | 6,685.26 | `RIMRatio` | 0.1847 |
+| `ElecBen_SH` | 7,293.01 | `SCBRatio` | 0.5287 |
+| `GasBen_SB` | 4,312.31 | `SCHRatio` | 0.5916 |
+| `GasBen_SH` | 5,031.03 | `FirstYearNetElecCO2` | 6.84 |
+| `WaterEnergyBen_SB` | 35.55 | `LifecycleNetElecCO2` | 16.438 |
+| `WaterEnergyBen_SH` | 39.20 | `FirstYearNetGasCO2` | 8.6022 |
 | `ElecBenGross` | 7,301.87 | `LifecycleNetGasCO2` | 20.645 |
 | `GasBenGross` | 3,837.81 | `TotalSystemBenefitGross` | 11,278.01 |
-| `RebatesandIncentsPV_SCT` | 5,851.90 | `TRCCostGross` | 22,284.30 |
+| `RebatesandIncentsPV_SCT` | 5,851.03 | `TRCCostGross` | 22,284.30 |
 <!-- worked-example-outputs:end -->
 
 Emissions by hand (C14): first year = the first four quarters, hours 2208 + 2208 + 2160 + 2184 = 8,760, so `FirstYearNetElecCO2` = 68.4 x 0.0002 x 500 x 8,760/8,760 = 6.84 (68.4 = Q x NTG x IR x RR = 100 x 0.8 x 0.855); the lifecycle sum
 covers 21,052.8 hours, giving 16.438. `FirstYearNetGasCO2` = 100 x 0.9 x 0.9 x 0.00531 x 20 = 8.6022 and lifecycle uses 2.4 x 20 = 48 therms: 20.645.
-The societal values follow C5.6: for example `ElecBen_SB` reprices the same quarters at $0.088/kWh and `DF_sct` = 1 / 1.012575^Qac.
+The societal values follow C5.6: for example `ElecBen_SB` reprices the same quarters at $0.088/kWh and `DF_sct` = 1 / 1.01265^Qac.
 
 ---------------------------------------------------------------------------------------------------------------------------------
 

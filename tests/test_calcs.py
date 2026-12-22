@@ -355,21 +355,21 @@ def test_bill_impact_of_a_single_baseline_measure_with_a_fractional_life():
     raf = 1.07
     run = lambda eul: price_bill_impact(_bill_measure(eul, 0.0), lambda m: rates, lambda m: None, lambda m: 0.07, 2024).iloc[0]["LifecycleBillReducElec"]
     assert run(3.0) == pytest.approx(sum(1000 * 0.2 / raf ** k for k in range(3)))
-    assert run(3.5) == pytest.approx(sum(1000 * 0.2 / raf ** k for k in range(3)) + 0.5 * 1000 * 0.2 / raf ** (3 + 4))     # the last year keeps CalcCE's Raf^Qy exponent
+    assert run(3.5) == pytest.approx(sum(1000 * 0.2 / raf ** k for k in range(3)) + 0.5 * 1000 * 0.2 / raf ** 3)     # every year by Raf ^ k (0.1.118; CalcCE: Raf ^ Qy)
     assert run(3.5) > run(3.0)
 
 
 def test_first_year_bill_is_the_claim_years_term_not_discounted():
     """C9.1: the first billed year of the bill stream in the claim year's dollars: a short life counts its fraction, an RUL under one year blends the baselines,
-    and neither the lifecycle sum's Raf ^ k nor its boundary-year Raf ^ Yr1 is applied."""
+    and the lifecycle sum's Raf ^ k is not applied."""
     rates = {y: 0.20 + 0.01 * (y - 2028) for y in range(2024, 2060)}
     run = lambda eul, rul, s2=0.0, fuel_sub=False: price_bill_impact(_bill_measure(eul, rul, s2=s2).assign(Fuel_Sub_Flag=fuel_sub), lambda m: rates, lambda m: None,
                                                                       lambda m: 0.07, 2024).iloc[0]
     assert run(3.5, 0.0)["FirstYearBillReducElec"] == pytest.approx(1000 * 0.20)
     assert run(3.5, 2.25, s2=400.0)["FirstYearBillReducElec"] == pytest.approx(1000 * 0.20)                     # first year on the 1st baseline
-    assert run(3.5, 0.5, s2=400.0)["FirstYearBillReducElec"] == pytest.approx((0.5 * 1000 + 0.5 * 400) * 0.20)    # the boundary year is the first: no Raf ^ Yr1
+    assert run(3.5, 0.5, s2=400.0)["FirstYearBillReducElec"] == pytest.approx((0.5 * 1000 + 0.5 * 400) * 0.20)    # the boundary year is the first
     assert run(0.25, 0.0)["FirstYearBillReducElec"] == pytest.approx(0.25 * 1000 * 0.20)                       # a quarter-year life
-    assert run(0.25, 0.0)["FirstYearBillReducElec"] == pytest.approx(run(0.25, 0.0)["LifecycleBillReducElec"] / 1.07 ** -4)   # the lifecycle term is discounted
+    assert run(0.25, 0.0)["FirstYearBillReducElec"] == pytest.approx(run(0.25, 0.0)["LifecycleBillReducElec"])   # k = 0: Raf ^ 0 = 1 (0.1.118; CalcCE: Raf ^ Yr1)
     neg = price_bill_impact(_bill_measure(3.0, 0.0, s1=-1000.0).assign(Fuel_Sub_Flag=True), lambda m: rates, lambda m: None, lambda m: 0.07, 2024).iloc[0]
     assert (neg["FirstYearBillReducElec"], neg["FirstYearBillIncrElec"]) == (0.0, pytest.approx(200.0))           # fuel substitution: an increase
     assert run(3.0, 0.0)["FirstYearBillReducGas"] == 0 and run(0.0, 0.0)["FirstYearBillReducElec"] == 0              # no gas rate table; no life
