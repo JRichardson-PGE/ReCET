@@ -74,9 +74,14 @@ def _combustion_nox() -> dict[str, float]:
     return dict(zip(c["LookupCode"], c["NOx"]))
 
 
+# Emissions of the years after the ACC's last year are counted as a copy of its last year (0.1.119), for up to this many years: longer than any
+# measure life that can start inside an ACC's span (an EUL is at most a few decades), so in practice every quarter of every life is counted.
+YEARS_PAST_LAST_ACC_YEAR = 60
+
+
 @lru_cache(maxsize=4096)
 def _hourly_quarters(pa: str, target_sector: str, shape_key: str, climate_zone: str, column: str = real_avoided_cost_v2.CO2_RATE) -> list[tuple[int, float]] | None:
-    """[(Qidx, rate)] for every quarter of the ACC file, built the same way as every other electric value: the measure's real CEDARS impact
+    """[(Qidx, rate)] for every quarter of the ACC file (and, after its last year, copies of that year's quarters: YEARS_PAST_LAST_ACC_YEAR), built the same way as every other electric value: the measure's real CEDARS impact
     profile (aligned to the ACC's calendar weekdays), times one of the ACC's own hourly emission rates for that year (`column`: CO2 in tonnes per
     kWh by default, or the NOx / PM10 rate in pounds per kWh), summed per quarter. None if the measure has no real matched profile (flagged
     elsewhere, never a synthetic fallback). A System measure uses its System zone's shape and rates (pipeline/system_zones.py), as its avoided costs do."""
@@ -93,6 +98,11 @@ def _hourly_quarters(pa: str, target_sector: str, shape_key: str, climate_zone: 
         weighted = shifted * rates[year]
         for q, (a, b) in enumerate(QUARTER_BOUNDS):
             out.append((year * 4 + q + 1, float(weighted[a:b].sum())))
+    if out:                       # life past the ACC's last year: a copy of the last year's four quarters (0.1.119), as prices use the nearest year
+        last_year = max(rates)
+        last = [v for _, v in out[-4:]]
+        for year in range(last_year + 1, last_year + 1 + YEARS_PAST_LAST_ACC_YEAR):
+            out.extend((year * 4 + q + 1, last[q]) for q in range(4))
     return out
 
 

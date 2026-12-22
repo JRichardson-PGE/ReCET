@@ -1361,7 +1361,7 @@ fg_gross = NumUnits * InstallationRateTherm * RealizationRateTherm
 
 co2(k)   = tonnes of CO2 emitted per annual kWh delivered in quarter k:
    SUM over the hours i of quarter(k) of  shape(i) * emission_rate_tonnes_per_kwh(year(k), i)     (the ACC's own hourly rate)
-   Quarters exist only for years the ACC file has: life beyond its last year adds no emissions.
+   A quarter past the ACC file's last year uses that last year's quarter (a copy; CALCULATIONS C14.1).
 
 AnnualkWh(k) = the per-unit annual kWh in force during quarter k, with  EQ = 4 * EUL_Yrs,  RQ = 4 * RUL_Yrs  (RQ = 0 if RUL_Yrs >= EUL_Yrs),
                kWh1 = UnitkWh1stBaseline,  kWh2 = UnitkWh2ndBaseline  (on a kWh-per-unit profile: the profile's own annual kWh per unit, 0.5):
