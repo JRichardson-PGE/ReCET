@@ -737,7 +737,8 @@ Units: **CO2 in metric tons** (confirmed; the ACC's rate is `tonnes/kWh` and Run
 co2(year, q) = SUM over hours i in quarter q of  shape_year(i) * rate(year, i)         rate = the ACC's emission_rate_tonnes_per_kwh (same zone / IOU routing as C3.1)
 ```
 
-Quarters exist only for years present in the ACC file: life beyond its last year adds **no** emissions (unlike prices, which use the nearest year).
+Quarters past the ACC file's last year are a **copy of its last year** (0.1.119, Jake 2026-12-22; `emissions.YEARS_PAST_LAST_ACC_YEAR` = 60 years of them), so a life that runs
+past the ACC counts emissions in every quarter, as prices use the nearest year (C5). Before 0.1.119 those quarters added no emissions. The same holds for NOx and PM10 (C14.1a).
 
 **C14.1a Electric NOx and PM10 per annual kWh, by quarter** (0.1.106, Jake 2026-12-04), when the ACC file has the hourly rates `nox_lb_per_kwh` and `pm10_lb_per_kwh`:
 
@@ -956,7 +957,7 @@ repository, which runs each year on the 2024 ACC with its claim year as First Ye
   reproduces that table (the System zone choices, C4.4, included); gas benefits agree exactly. Two differences remain, both CEDARS': its electric bill impacts read
   the retail rate of two years after each bill year (about 6% high), and it reports no electric NOx or PM10 (item 13).
 * The gas ACCs are extracted from E3's workbooks, not taken from CET. The project notes record an unexplained 0.7-2.9% gap between the workbook's gas Commodity and CET's own gas-table export; it does not show in the real runs, where `GasBen` agrees to 4 decimals.
-* Emissions beyond the last ACC year are not counted (C14.1). Electric NOx/PM10 come from the ACC's hourly rates (C14.1a, a deliberate difference from CET); on an ACC
+* Emissions past the last ACC year are a copy of the last ACC year (C14.1, 0.1.119). Electric NOx/PM10 come from the ACC's hourly rates (C14.1a, a deliberate difference from CET); on an ACC
   file without them, from the Emissions table (CET's), which covers only part of the keys.
 * Input columns that are read but not used: `RateScheduleElec`, `RateScheduleGas` (rate schedules always come from `PA` and sector), and every descriptive column (INPUT_FIELDS.md lists them).
 * Every CET measure-level output column is produced (2026-10-23) except `JobID` (CET's job number) and `PA`, which in CET's output is the measure's `IOU_AC_Territory` (echoed with the

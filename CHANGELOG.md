@@ -3,6 +3,13 @@
 ReCET's releases, newest first. Each entry says what changed, why, and how it was checked; the version is `recet/__init__.py`'s `__version__`.
 Releases before 0.1.31 are not recorded here.
 
+- 0.1.119 (2026-12-22, Jake): emissions past the ACC's last year are counted as a copy of that last year. Until now a measure life
+  that ran past the ACC added no CO2, NOx or PM10 in those years, while its prices used the nearest ACC year (C5). `emissions._hourly_quarters`
+  now repeats the last year's four quarters for `YEARS_PAST_LAST_ACC_YEAR` (60) years, so both emission pricers (the array version and the
+  per-measure reference) count every quarter of such a life (CALCULATIONS C14.1). Only `Lifecycle*Elec{CO2,NOx,PM10}` change, and only for
+  lives past the ACC's last year; first-year emissions, gas emissions and every dollar value are unchanged. The CET replicas keep CET's own
+  emissions. Checked by tests/test_calcs.py (its ACC is shorter than the longest life on purpose; `tests/reference_calc.hourly_co2_quarters`
+  copies the last year the same way) and the array-against-reference emissions test.
 - 0.1.118 (2026-12-22, Jake): three CET errors that ReCET copied are now fixed (CALCULATIONS C17, differences 14-16). (1) Bill impacts
   discount every billed year from the claim year (`Raf ^ k`); CET, and ReCET before, discounted the boundary year and every 2nd-baseline
   year by `Raf ^ (k + yr1)`, years since the run parameters' `BaseYear`, so one measure's stream was valued at two dates (C9). Lifecycle

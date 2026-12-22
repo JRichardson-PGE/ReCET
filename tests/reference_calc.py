@@ -354,6 +354,10 @@ def hourly_co2_quarters(shape, represents_year, rates_t_per_kwh):
         sh = shift_shape(shape, y, represents_year)
         for q, (a, b) in enumerate(QUARTER_HOURS):
             quarters.append((y * 4 + q + 1, float((sh * rates_t_per_kwh[y])[a:b].sum())))
+    last = max(rates_t_per_kwh)            # after the ACC's last year: that year's quarters again, for 60 years (C14.1, 0.1.119)
+    for y in range(last + 1, last + 61):
+        for q in range(4):
+            quarters.append((y * 4 + q + 1, quarters[-4][1]))
     return quarters
 
 
