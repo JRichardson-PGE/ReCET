@@ -53,6 +53,12 @@ SETTINGS_CSV = paths.package_data("run_parameters.csv")
 
 PA_ALIASES = {"PGE": "PGE", "SCE": "SCE", "SCG": "SCG", "SDGE": "SDGE"}
 
+# The societal (SCT) discount rate each ACC model itself uses, for every PA (0.1.118). CET's E3Settings carries 5.03%
+# in every Version since 2013; the 2024 and 2026 ACC Gas Models use 5.06% nominal (3% real with 2% inflation, `Other Inputs` D17:D18; the 2024 model's
+# change log: "Updated SCT discount rate to be 5.06% nominal (equivalent to 3% real)"). These replace the built-in rows' DiscountRateAnnual_SCT (and
+# DiscountRateQtr_SCT = annual / 4, CET's convention); a supplied run-parameters file still wins. The 2020-2022 ACCs are TRC only and keep CET's value.
+ACC_SCT_DISCOUNT_RATE_ANNUAL = {2024: 0.0506, 2026: 0.0506}
+
 
 def is_available() -> bool:
     return SETTINGS_CSV.exists()
@@ -67,6 +73,10 @@ def _table() -> pd.DataFrame:
     df = df.rename(columns={"Version": "CETVersion"})
     df["ACC"] = df["CETVersion"].map(versions.acc_of_cet_version)
     df = df[df["ACC"].notna()].astype({"ACC": int})
+    for acc, rate in ACC_SCT_DISCOUNT_RATE_ANNUAL.items():
+        rows = df["ACC"] == acc
+        df.loc[rows, "DiscountRateAnnual_SCT"] = rate
+        df.loc[rows, "DiscountRateQtr_SCT"] = rate / 4
     return df.drop_duplicates(subset=["PA", "ACC"], keep="first").reset_index(drop=True)   # SJCE 2022 appears twice in the export
 
 

@@ -329,7 +329,7 @@ The built-in run parameters are the RunParameters table (section 6). A supplied 
 | `DiscountRateQtr` | fraction | optional (default `DiscountRateAnnual / 4`) | Quarterly rate for measure-level streams (C2.4). CET stores the annual rate / 4. |
 | `DiscountRateAnnual_SCT` | fraction | yes | Annual societal discount rate (SCB / SCH). |
 | `DiscountRateQtr_SCT` | fraction | optional (default `DiscountRateAnnual_SCT / 4`) | Quarterly societal rate. |
-| `BaseYear` | year | optional (default: the built-in value for the run's version) | CalcCE's `Yr1` base for the bill-impact window (C9). Not the `base_year` setting or `--base-year` flag (section 3), which is CET's First Year. |
+| `BaseYear` | year | optional (default: the built-in value for the run's version) | CalcCE's `Yr1` base for the bill-impact window; not used by ReCET's bills since 0.1.118 (C9), only by the CET replicas. Not the `base_year` setting or `--base-year` flag (section 3), which is CET's First Year. |
 | `CO2Gas` | metric tons CO2 per therm | yes | Gas CO2 factor for the emission columns (C14). |
 
 ### 4.6 SW allocation factors (CSV, Parquet or xlsx)
