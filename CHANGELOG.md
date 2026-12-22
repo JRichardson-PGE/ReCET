@@ -3,6 +3,17 @@
 ReCET's releases, newest first. Each entry says what changed, why, and how it was checked; the version is `recet/__init__.py`'s `__version__`.
 Releases before 0.1.31 are not recorded here.
 
+- 0.1.118 (2026-12-22, Jake): three CET errors that ReCET copied are now fixed (CALCULATIONS C17, differences 14-16). (1) Bill impacts
+  discount every billed year from the claim year (`Raf ^ k`); CET, and ReCET before, discounted the boundary year and every 2nd-baseline
+  year by `Raf ^ (k + yr1)`, years since the run parameters' `BaseYear`, so one measure's stream was valued at two dates (C9). Lifecycle
+  bill impacts rise on measures with an RUL or a claim year after `BaseYear`, and with them RIM costs and PCT benefits. (2) The societal
+  discount rate is 5.06% nominal on the 2024 and 2026 ACCs, the rate both ACC models use (3% real with 2% inflation), in place of CET's
+  5.03% (`discount_settings.ACC_SCT_DISCOUNT_RATE_ANNUAL`, C3.3); every `_SB` / `_SH` value and `_SCT` cost moves slightly, and a supplied
+  run-parameters file still sets its own rate. (3) The nominal `MarkEffectPlusExcessInc` is `MEC * (GrossMeasCost + ExcessIncentives)`;
+  CET added the discounted excess incentives to the nominal cost (C8). TRC and PAC values are unchanged. The CET replicas
+  (`recet cet-version`) keep CET's arithmetic. The worked examples (CALCULATIONS C18, OUTPUT_FIELDS), `tests/reference_calc.py` and the
+  regression fixtures (c3_three_zones, k10_three_zones: only bill, societal, RIM and PCT columns change) are updated.
+
 - 0.1.117 (2026-12-14, Jake): an ACC comparison (`compare_with`) compares the two runs part by part, so a large one no longer runs out of
   memory. It read both runs' whole measure-level tables (every column) and joined them at once: a 250,000-record comparison was killed
   for memory on an 8 GB worker after both of its runs had finished. `outputs.compare_tables` now reads only the columns it compares, in

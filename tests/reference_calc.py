@@ -67,8 +67,11 @@ def settings(pa: str, version: int) -> dict:
     t = pd.read_csv(paths.package_data("run_parameters.csv"))
     t["PA"] = t["PA"].str.strip()
     r = t[(t.PA == pa) & (t.Version == version)].iloc[0]
-    return {"annual": float(r.DiscountRateAnnual), "qtr": float(r.DiscountRateQtr), "annual_sct": float(r.DiscountRateAnnual_SCT),
-            "qtr_sct": float(r.DiscountRateQtr_SCT), "base_year": int(r.BaseYear), "co2_gas": float(r.CO2Gas)}
+    # C3.3: the 2024 and 2026 ACC models' own SCT rate, 5.06% nominal, replaces CET's 5.03% (CET Versions 2026 and 2027 hold those ACCs here)
+    annual_sct = 0.0506 if version in (2026, 2027) else float(r.DiscountRateAnnual_SCT)
+    qtr_sct = annual_sct / 4 if version in (2026, 2027) else float(r.DiscountRateQtr_SCT)
+    return {"annual": float(r.DiscountRateAnnual), "qtr": float(r.DiscountRateQtr), "annual_sct": annual_sct,
+            "qtr_sct": qtr_sct, "base_year": int(r.BaseYear), "co2_gas": float(r.CO2Gas)}
 
 
 def rate_series(kind: str, pa: str, version: int, sector: str) -> dict[int, float]:
@@ -199,7 +202,7 @@ def participant(r, d, rate_qtr, first_year, mec):
     gross_pv = gross_meas_pv - (incents_di + rebates) / pvf
     net_pv = d["ntg_cost"] * (gross_pv + excess_pv)
     excess = max(incents_di - gross_meas, 0.0)
-    mark = mec * (gross_meas + excess_pv)                                          # C8: CET's nominal term adds the PV excess incentives
+    mark = mec * (gross_meas + excess)                                             # C8: nominal cost plus nominal excess incentives (CET adds the PV ones)
     gross = gross_meas - (incents_di + rebates)
     return {"RebatesandIncents": incents_di + rebates, "RebatesandIncentsPV": (incents_di + rebates) / pvf, "GrossParticipantCostPV": gross_pv, "NetParticipantCostPV": net_pv,
             "MarkEffectPlusExcessIncPV": mark_pv, "NetParticipantCostAdjustedPV": net_pv + mark_pv,
@@ -275,10 +278,9 @@ def discounted_savings(r, d, rate_annual, rate_qtr, first_year, meb):
 
 # ---------------------------------------------------------------------------------------------------------------- C9: bill impacts
 def bill_pv(d, s1, s2, rates, rate_annual, base_year):
-    """C9: annual PV of the bill change; the boundary and every 2nd-baseline year are discounted by Raf^(Year - BaseYear) (CalcCE's Qy), the pure 1st-baseline years by
-    Raf^(years since claim)."""
+    """C9: annual PV of the bill change, every year discounted by Raf^(years since claim) (CalcCE discounts the boundary and 2nd-baseline years by
+    Raf^(Year - BaseYear) instead; base_year is no longer used)."""
     raf = 1.0 + rate_annual
-    yr1 = d["Used_Year"] - base_year
     eul, rul = d["eul"], d["rul"]
     full = int(eul)
     rem = eul - full
@@ -294,7 +296,7 @@ def bill_pv(d, s1, s2, rates, rate_annual, base_year):
             continue
         w = rem if (k == n - 1 and rem > 1e-9) else 1.0
         v = boundary * s1 + (1.0 - boundary) * s2 if k == floor_rul else s2
-        total += w * v * rates[d["Used_Year"] + k] / raf ** (k + yr1)
+        total += w * v * rates[d["Used_Year"] + k] / raf ** k
     return total
 
 

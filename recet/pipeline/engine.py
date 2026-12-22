@@ -531,7 +531,7 @@ def price_bill_impact_per_measure(
 ) -> pd.DataFrame:
     """
     The quantities billed are Billed_kWh_1st/2nd_Baseline and Billed_Therms_1st/2nd_Baseline (filled by run_poc.run_bill_impact: net annual kWh / therms with
-    installation and realization rates, and market effects). run_parameters_base_year is RunParameters' BaseYear (CalcCE's Yr1 = claim year - BaseYear).
+    installation and realization rates, and market effects). run_parameters_base_year is RunParameters' BaseYear, not used since 0.1.118 (see DISCOUNTING).
 
     Real ratepayer bill impact (`LifecycleBillReducElec`/`LifecycleBillIncrElec`/
     `LifecycleBillReducGas`/`LifecycleBillIncrGas` -- the RIM test's other half, alongside
@@ -549,25 +549,11 @@ def price_bill_impact_per_measure(
     with discount_settings.py's documented distinction between
     quarterly-granularity and annual-granularity benefit streams.
 
-    A REAL, CONFIRMED ASYMMETRY in CalcCE's own SQL (found 2026-09-17,
-    chasing a RUL-cohort-specific ~7-9% overshoot that only appeared for
-    measures with RUL_Yrs > 0 -- RUL=0 measures matched CET's real
-    LifecycleBillIncrElec/LifecycleBillReducGas EXACTLY on the first attempt): the "pure 1st
-    baseline" years (`RE1`, `Qy Between Yr1 and Yr1+floor(RUL)-1`) discount
-    by `Raf ^ (Qy - Yr1)` -- i.e. plain years-elapsed-since-claim-year, "k"
-    in this function's loop -- but the boundary year AND every "2nd
-    baseline" year after it (`RateEFrac1`, `RateEFrac2_1`, `RE2`,
-    `RateEFrac2_2`) all discount by `Raf ^ Qy` instead, using Qy's own
-    "years since calendar 2024" index directly, NOT years-since-claim-year.
-    Since `Qy = (Qy-Yr1) + Yr1` and `Yr1 = claim_year - 2024`, this means
-    every post-boundary year is discounted `Yr1` extra years relative to
-    what the 1st-baseline years get -- a real quirk (bug or not, this is
-    what CalcCE's real SQL does) this function must reproduce, not
-    "correct". Verified exactly (ratio 0.99999995) against one real
-    SCE/RUL=8.33 SWWH025 measure's actual `LifecycleBillIncrElec` before trusting
-    it at scale. `_baseline_quantity_in_quarter()` isn't used here for this reason -- its
-    single-exponent design can't express two different discount bases for
-    the same boundary year, so the split is done directly.
+    DISCOUNTING (0.1.118): every billed year k = 0 ... n-1 is discounted by `Raf ^ k`, years since the
+    claim year. CalcCE discounts only the pure 1st-baseline years that way; its boundary year and every 2nd-baseline year carry `Raf ^ Qy`, years
+    since the rate table's base year (`Raf ^ (k + Yr1)`, Yr1 = claim year - BaseYear), which values one measure's stream at two dates. ReCET
+    reproduced that until 0.1.117 (it matched real CET output to the cent on RUL > 0 measures); it no longer does. run_parameters_base_year is
+    kept in the signature for callers and is not used. The CET replicas (recet/cet_versions) keep CalcCE's exponent.
 
     SIGN CLASSIFICATION: the real SQL splits each measure's single
     lifetime PV total into Reduc (bill goes down) or Incr (bill goes up)
@@ -592,7 +578,6 @@ def price_bill_impact_per_measure(
 
     for _, m in measures.iterrows():
         claim_year = int(m["Used_Year"])
-        years_from_base_year = claim_year - run_parameters_base_year  # CalcCE's own Yr1 (RunParameters BaseYear: 2024 for Versions 2026 and 2027) -- see docstring
         annual_discount_factor = 1.0 + get_discount_rate_annual(m)               # CalcCE's Raf
         EUL_Yrs = float(m["EUL_Yrs"])
         RUL_Yrs = float(rul_in_use(m["RUL_Yrs"], EUL_Yrs))
@@ -617,8 +602,7 @@ def price_bill_impact_per_measure(
                 rate = retail_rates.get(claim_year + k)
                 if rate is not None:
                     total += quantity_1st * rate / (annual_discount_factor ** k)
-            # boundary year + RE2: 2nd-baseline (and the boundary's 1st-baseline
-            # remainder), discounted by Qy = k + Yr1 instead -- see docstring
+            # boundary year + RE2: 2nd-baseline (and the boundary's 1st-baseline remainder), discounted by k like every other year (CalcCE: k + Yr1; docstring)
             for k in range(years_on_1st_baseline, n_billed_years):
                 rate = retail_rates.get(claim_year + k)
                 if rate is None:
@@ -627,12 +611,12 @@ def price_bill_impact_per_measure(
                 year_weight = last_year_fraction if (is_last and last_year_fraction > 1e-9) else 1.0
                 quantity_this_year = (boundary_year_share_1st * quantity_1st + (1.0 - boundary_year_share_1st) * quantity_2nd
                                       if k == years_on_1st_baseline else quantity_2nd)
-                total += year_weight * quantity_this_year * rate / (annual_discount_factor ** (k + years_from_base_year))
+                total += year_weight * quantity_this_year * rate / (annual_discount_factor ** k)
             return total
 
         def first_year_bill(quantity_1st: float, quantity_2nd: float, retail_rates: dict[int, float] | None) -> float | None:
             # The first billed year (the claim year) of bill_pv's stream, not discounted: the k = 0 term of the sums above without its Raf factor
-            # (Raf ^ 0 = 1 on a 1st-baseline year; a boundary year at k = 0, RUL < 1, carries Raf ^ Yr1 in the lifecycle sum, which is not applied here)
+            # (Raf ^ 0 = 1, so the first-year value equals the lifecycle sum's k = 0 term)
             if retail_rates is None:
                 return None
             rate = retail_rates.get(claim_year)
@@ -769,7 +753,7 @@ def price_participant_cost_per_measure(
         ExcessIncentives = max(incentives_and_di - GrossMeasureCost, 0.0) if incentives_and_di > GrossMeasureCost else 0.0
         ExcessIncentivesPV = max(incentives_and_di_pv - GrossMeasCostPV, 0.0) if incentives_and_di_pv > GrossMeasCostPV else 0.0
 
-        MarkEffectPlusExcessInc = market_effects_cost * (GrossMeasureCost + ExcessIncentivesPV)
+        MarkEffectPlusExcessInc = market_effects_cost * (GrossMeasureCost + ExcessIncentives)
         MarkEffectPlusExcessIncPV = market_effects_cost * (GrossMeasCostPV + ExcessIncentivesPV)
 
         GrossParticipantCost = GrossMeasureCost - (incentives_and_di + EndUserRebate)
@@ -899,7 +883,6 @@ def price_bill_impact(
     if n_rows == 0:
         return pd.DataFrame(columns=["CEInputID", *BILL_IMPACT_COLUMNS])
     claim_year = m["Used_Year"].astype(int).to_numpy()
-    years_from_base_year = claim_year - run_parameters_base_year                                        # CalcCE's Yr1
     annual_discount_factor = 1.0 + np.asarray(_by_key(m, ["IOU_AC_Territory"], get_discount_rate_annual), dtype=float)   # CalcCE's Raf
     EUL_Yrs = _column_or_default(m, "EUL_Yrs")
     RUL_Yrs = rul_in_use(_column_or_default(m, "RUL_Yrs"), EUL_Yrs)
@@ -930,12 +913,12 @@ def price_bill_impact(
             rate = retail_rates[:, k]
             in_1st_baseline_years = k < np.minimum(years_on_1st_baseline, n_billed_years)                 # RE1: discounted by k
             total += np.where(in_1st_baseline_years, quantity_1st * rate / annual_discount_factor ** k, 0.0)
-            in_boundary_or_2nd_years = (k >= years_on_1st_baseline) & (k < n_billed_years)                 # boundary year and RE2: by k + Yr1 (CalcCE's Qy)
+            in_boundary_or_2nd_years = (k >= years_on_1st_baseline) & (k < n_billed_years)                 # boundary year and RE2: also by k (CalcCE: k + Yr1)
             year_weight = np.where((k == n_billed_years - 1) & (last_year_fraction > 1e-9), last_year_fraction, 1.0)
             quantity_this_year = np.where(k == years_on_1st_baseline,
                                           boundary_year_share_1st * quantity_1st + (1.0 - boundary_year_share_1st) * quantity_2nd, quantity_2nd)
             total += np.where(in_boundary_or_2nd_years,
-                              year_weight * quantity_this_year * rate / annual_discount_factor ** (k + years_from_base_year), 0.0)
+                              year_weight * quantity_this_year * rate / annual_discount_factor ** k, 0.0)
         return total
 
     def first_year_bill(quantity_1st: np.ndarray, quantity_2nd: np.ndarray, retail_rates: np.ndarray) -> np.ndarray:
@@ -995,7 +978,7 @@ def price_participant_cost(
     GrossMeasCostPV = NumUnits * (UnitMeaCost1stBaseline - deferred_cost_difference_pv) / participant_discount_factor
     ExcessIncentives = np.maximum(incentives_and_di - GrossMeasureCost, 0.0)
     ExcessIncentivesPV = np.maximum(incentives_and_di / participant_discount_factor - GrossMeasCostPV, 0.0)
-    MarkEffectPlusExcessInc = market_effects_cost * (GrossMeasureCost + ExcessIncentivesPV)
+    MarkEffectPlusExcessInc = market_effects_cost * (GrossMeasureCost + ExcessIncentives)
     MarkEffectPlusExcessIncPV = market_effects_cost * (GrossMeasCostPV + ExcessIncentivesPV)
     RebatesandIncents = incentives_and_di + EndUserRebate
     GrossParticipantCost = GrossMeasureCost - RebatesandIncents
